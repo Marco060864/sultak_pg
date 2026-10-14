@@ -21,7 +21,7 @@ string microhelpdefault = "MICROHELP"
 string dwmessagetitle = "DWMESsAGETITLE"
 string displayname = "Sultak"
 integer highdpimode = 0
-string appruntimeversion = "25.1.0.6430"
+string appruntimeversion = "25.1.0.6464"
 end type
 global sultak sultak
 
