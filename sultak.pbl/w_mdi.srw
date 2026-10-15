@@ -116,9 +116,8 @@ if pos(ls_odbc_destinazione, "pg")>0 then
 		messagebox("Errore!", "Connessione a PostgreSQL non riuscita:~r~n"+sqlca.sqlerrtext)
 	end if
 else
-	//20260907 DIAGNOSI TEMPORANEA: "TRACE ODBC" fa scrivere a PowerBuilder la SQL
-	//esatta (UPDATE + WHERE con i valori) in dbtrace.log. Rimettere "ODBC" dopo.
-	sqlca.DBMS = "TRACE ODBC"
+	//20261015 tolto il "TRACE ODBC" di diagnosi (20260907): niente piu' dbtrace.log e finestra all'avvio
+	sqlca.DBMS = "ODBC"
 	//per ASA Sybse 9-17
 	sqlca.DBParm ="ConnectString ='DSN="+ls_odbc_destinazione+";UID=DBA;PWD=SQL'"
 	//per postgres 

@@ -103,7 +103,7 @@ end forward
 
 global type w_doc_ff from w_base
 integer width = 4859
-integer height = 2452
+integer height = 2556
 boolean resizable = false
 string icon = "AppIcon!"
 boolean center = true
@@ -1341,6 +1341,25 @@ if ls_test='S' then
 end if
 end subroutine
 
+protected subroutine wf_campi_trasporto (long al_id_guida);string ls_mezzo
+long ll_id_trasp, ll_id_caus_trasp, ll_id_asp_beni
+
+
+select prop_doc_a_mezzo, prop_trasp_id, prop_caus_trasp_id, prop_asp_beni_id
+into :ls_mezzo, :ll_id_trasp, :ll_id_caus_trasp, :ll_id_asp_beni
+from dba.guida where guida_id=:al_id_guida;
+if ls_mezzo>" " then tab_1.tabpage_1.dw_1.setitem(1, "doc_a_mezzo", ls_mezzo)
+if ll_id_asp_beni>0 then tab_1.tabpage_1.dw_1.setitem(1, "asp_beni_id", ll_id_asp_beni)
+if ll_id_trasp>0 then tab_1.tabpage_1.dw_1.setitem(1, "trasp_id", ll_id_trasp)
+if ll_id_caus_trasp>0 then tab_1.tabpage_1.dw_1.setitem(1, "caus_trasporto_id", ll_id_caus_trasp)
+
+
+
+end subroutine
+
+public subroutine wf_allinea_ddt_collegati (long al_riga);
+end subroutine
+
 public function decimal wf_scarica_partite_auto (s_partita_oro astr);//20260831 Allocazione automatica delle partite quando guida.ges_partite='A'.
 //Usa lo stesso dataobject e gli stessi argomenti della finestra manuale
 //w_partita_oro_gd, ma alloca dalla piu' vecchia. Ritorna il legato scaricato.
@@ -1460,25 +1479,6 @@ destroy lds_scarico
 
 return ldc_legato
 end function
-
-protected subroutine wf_campi_trasporto (long al_id_guida);string ls_mezzo
-long ll_id_trasp, ll_id_caus_trasp, ll_id_asp_beni
-
-
-select prop_doc_a_mezzo, prop_trasp_id, prop_caus_trasp_id, prop_asp_beni_id
-into :ls_mezzo, :ll_id_trasp, :ll_id_caus_trasp, :ll_id_asp_beni
-from dba.guida where guida_id=:al_id_guida;
-if ls_mezzo>" " then tab_1.tabpage_1.dw_1.setitem(1, "doc_a_mezzo", ls_mezzo)
-if ll_id_asp_beni>0 then tab_1.tabpage_1.dw_1.setitem(1, "asp_beni_id", ll_id_asp_beni)
-if ll_id_trasp>0 then tab_1.tabpage_1.dw_1.setitem(1, "trasp_id", ll_id_trasp)
-if ll_id_caus_trasp>0 then tab_1.tabpage_1.dw_1.setitem(1, "caus_trasporto_id", ll_id_caus_trasp)
-
-
-
-end subroutine
-
-public subroutine wf_allinea_ddt_collegati (long al_riga);
-end subroutine
 
 on w_doc_ff.create
 int iCurrent
@@ -2087,8 +2087,8 @@ end event
 type tab_1 from tab within w_doc_ff
 integer x = 50
 integer y = 48
-integer width = 4750
-integer height = 2280
+integer width = 4754
+integer height = 2392
 integer taborder = 40
 integer textsize = -10
 integer weight = 400
@@ -2176,8 +2176,8 @@ end event
 type tabpage_1 from userobject within tab_1
 integer x = 18
 integer y = 112
-integer width = 4713
-integer height = 2152
+integer width = 4718
+integer height = 2264
 long backcolor = 79741120
 string text = "Documento"
 long tabtextcolor = 33554432
@@ -2446,7 +2446,7 @@ end event
 
 type dw_4 from udw_001 within tabpage_1
 integer x = 1673
-integer y = 1508
+integer y = 1600
 integer width = 1838
 integer height = 620
 integer taborder = 20
@@ -2543,7 +2543,7 @@ end event
 type dw_1 from udw_001 within tabpage_1
 integer x = 14
 integer width = 2533
-integer height = 1500
+integer height = 1580
 integer taborder = 20
 string dataobject = "d_doc_ff"
 boolean livescroll = false
@@ -2899,14 +2899,67 @@ event ue_key;call super::ue_key;if keyflags=2 then
 		
 		CASE KeyN!
 		cb_nuovo_doc.triggerevent(clicked!)
-	
+
 	END CHOOSE
 end if
 end event
 
+event buttonclicked;//20261014 bottone "..." accanto ad Allegati: scelta di uno o piu' file da allegare
+//alla fattura elettronica. I percorsi vanno in allegati_ae divisi da ; (li legge f_crea_fat_e)
+string ls_percorso, ls_file[], ls_allegati, ls_nuovo, ls_cartella, ls_dir_corrente
+integer li_rc, i, li_pos
+
+if row<1 then return
+if string(dwo.name)<>"b_allegati" then return
+
+ls_allegati=this.getitemstring(row, "allegati_ae")
+if isnull(ls_allegati) then ls_allegati=""
+
+//la finestra si apre nella cartella del primo allegato gia' presente
+ls_cartella=""
+ls_percorso=trim(ls_allegati)
+if pos(ls_percorso, ";")>0 then ls_percorso=left(ls_percorso, pos(ls_percorso, ";") - 1)
+li_pos=0
+do while pos(ls_percorso, "\", li_pos+1)>0
+	li_pos=pos(ls_percorso, "\", li_pos+1)
+loop
+if li_pos>0 then ls_cartella=left(ls_percorso, li_pos - 1)
+
+//la finestra di scelta file cambia la cartella corrente del programma: la rimetto com'era
+ls_dir_corrente=GetCurrentDirectory()
+ls_percorso=""
+li_rc=GetFileOpenName("Scegli gli allegati per la fattura elettronica", ls_percorso, ls_file, "pdf", &
+		"PDF (*.pdf),*.pdf,Tutti i file (*.*),*.*", ls_cartella)
+ChangeDirectory(ls_dir_corrente)
+if li_rc<>1 then return
+
+//un file solo: ls_percorso e' il percorso completo; piu' file: ls_percorso e' la cartella
+if upperbound(ls_file)>1 then
+	ls_cartella=ls_percorso
+	if right(ls_cartella, 1)<>"\" then ls_cartella+="\"
+end if
+for i=1 to upperbound(ls_file)
+	if upperbound(ls_file)>1 then
+		ls_nuovo=ls_cartella+ls_file[i]
+	else
+		ls_nuovo=ls_percorso
+	end if
+	//aggiungo ai file gia' presenti, senza doppioni
+	if pos(";"+lower(ls_allegati)+";", ";"+lower(ls_nuovo)+";")>0 then continue
+	if trim(ls_allegati)<>"" then ls_allegati+=";"
+	ls_allegati+=ls_nuovo
+next
+
+if len(ls_allegati)>255 then
+	messagebox("Attenzione!", "Troppi allegati: il campo contiene al massimo 255 caratteri (ora sarebbero "+string(len(ls_allegati))+").~nScegli meno file o spostali in una cartella con un percorso piu' corto.")
+	return
+end if
+this.setitem(row, "allegati_ae", ls_allegati)
+end event
+
 type dw_3 from udw_001 within tabpage_1
 integer x = 14
-integer y = 1508
+integer y = 1600
 integer width = 1632
 integer height = 620
 integer taborder = 30
@@ -2941,8 +2994,8 @@ end event
 type tabpage_2 from userobject within tab_1
 integer x = 18
 integer y = 112
-integer width = 4713
-integer height = 2152
+integer width = 4718
+integer height = 2264
 long backcolor = 79741120
 string text = "Righe Documento"
 long tabtextcolor = 33554432

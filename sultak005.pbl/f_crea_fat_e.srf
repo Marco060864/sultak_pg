@@ -65,6 +65,9 @@ datetime ldt_data_ora
 integer li_num_lia
 //20260801 per allegare pdf e gestire ddt allegati ad una sola riga ...
 string ls_percorso_pdf, ls_base64_pdf, ls_nome_pdf
+//20261014 allegati presi da doc.allegati_ae (piu' file divisi da ;)
+string ls_allegati_ae, ls_ext_allegato
+long ll_pos_sep
 blob lblb_pdf
 integer li_ddt, li_righe_ddt_collegati, li_riga_ddt_coll
 datastore ds_ddt_collegati
@@ -103,7 +106,7 @@ ds_spese.settransobject(sqlca)
 		a.codeori, a.ana_indirizzo, a.ana_cap, a.ana_citta, a.ana_provincia, a.nazione, 
 		doc.doc_a_mezzo, caus_trasporto.descrizione, string(doc.doc_colli), asp_beni.asp_beni_descrizione, 
 u_misura.um_codice, date(doc.data_ora_trasporto), doc.paga_id, doc.doc_conto_id, p.guida_tipo_doc, az.nome, az.cognome, az.az_tipo,
-az.az_cf, p.fat_senza_ddt, doc.doc_sconto_perc, doc.doc_sconto_imp, doc.nota
+az.az_cf, p.fat_senza_ddt, doc.doc_sconto_perc, doc.doc_sconto_imp, doc.allegati_ae
 
 into :ls_cod_destinatario, :ls_id_trasmittente, :ls_num_fattura, :ls_data, :ls_rag_sociale,  :ls_pec_destinatario, :ls_reg_fiscale, :ls_indirizzo, :ls_num_civico,
 		:ls_cap, :ls_comune, :ls_provincia, :ls_nazione, :ls_tipo_doc, :ll_id_sog_com_vettore, :ls_hub_scelto,
@@ -111,7 +114,7 @@ into :ls_cod_destinatario, :ls_id_trasmittente, :ls_num_fattura, :ls_data, :ls_r
 		 :ls_id_committente, :ls_cod_fiscale_committente, :ls_rag_soc_committente, :ls_nat_giuridica, :ls_cognome_committente, :ls_nome_committente,
 		 :ls_codeori_committente, :ls_indirizzo_committente, :ls_cap_committente, :ls_comune_committente, :ls_provincia_committente, :ls_nazione_committente,
 		 :ls_mezzo_trasporto, :ls_caus_trasporto, :ls_num_colli, :ls_des_aspetto_beni, :ls_unita_peso, :ldt_data_trasporto, :ll_id_con_pagamento, :ll_id_conto, :ls_des_stampa,
-		 :ls_nome_tit_azienda, :ls_cognome_tit_azienda, :ls_az_tipo,:ls_az_cf, :ls_fat_senza_ddt, :ldc_sconto_perc, :ldc_sconto_imp, :ls_percorso_pdf
+		 :ls_nome_tit_azienda, :ls_cognome_tit_azienda, :ls_az_tipo,:ls_az_cf, :ls_fat_senza_ddt, :ldc_sconto_perc, :ldc_sconto_imp, :ls_allegati_ae
 		 
 from dba.doc "doc" LEFT OUTER JOIN dba.u_misura "u_misura" ON "doc"."id_unita_misura_peso" = "u_misura"."um_id",
 dba.doc "doc" LEFT OUTER JOIN dba.caus_trasporto "caus_trasporto" ON "doc"."caus_trasporto_id" = "caus_trasporto"."id_caus_trasporto",
@@ -1198,15 +1201,26 @@ Xml_str +="<FatturaElettronicaBody>		 ~n"			//2
 		end if
 		//fine dati pagamento
 		//20260801 gstisco l'allegato pdf
-		//recupero e allego il PDF di cortesia (percorso in doc.nota)
-		if isnull(ls_percorso_pdf) or ls_percorso_pdf<=" " or not FileExists(ls_percorso_pdf) then
-//			if messagebox("Attenzione!", "PDF di cortesia non trovato (campo NOTA vuoto o percorso inesistente: '"+ls_percorso_pdf+"')! Vuoi procedere SENZA allegarlo?", stopsign!, yesno!)<>1 then
-//				return ""
-//			end if
-		else
+		//20261014 gli allegati arrivano da doc.allegati_ae (non piu' da doc.nota): piu' file divisi da ;
+		if isnull(ls_allegati_ae) then ls_allegati_ae=""
+		do while trim(ls_allegati_ae)<>""
+			ll_pos_sep=pos(ls_allegati_ae, ";")
+			if ll_pos_sep>0 then
+				ls_percorso_pdf=trim(left(ls_allegati_ae, ll_pos_sep - 1))
+				ls_allegati_ae=mid(ls_allegati_ae, ll_pos_sep + 1)
+			else
+				ls_percorso_pdf=trim(ls_allegati_ae)
+				ls_allegati_ae=""
+			end if
+			if ls_percorso_pdf="" then continue
+			if not FileExists(ls_percorso_pdf) then
+				messagebox("Attenzione!", "Allegato non trovato, NON viene allegato alla fattura: "+ls_percorso_pdf)
+				continue
+			end if
 			li_FileNum = FileOpen(ls_percorso_pdf, StreamMode!, Read!, LockRead!)
 			if li_FileNum>0 then
-				FileRead(li_FileNum, lblb_pdf)
+				//FileReadEx: FileRead su blob si ferma a 32.765 byte
+				FileReadEx(li_FileNum, lblb_pdf)
 				FileClose(li_FileNum)
 				ls_base64_pdf = f_blob_a_base64(lblb_pdf)
 				if ls_base64_pdf > "" then
@@ -1215,24 +1229,39 @@ Xml_str +="<FatturaElettronicaBody>		 ~n"			//2
 						li_pos=pos(ls_percorso_pdf, "\", li_pos+1)
 					loop
 					ls_nome_pdf=mid(ls_percorso_pdf, li_pos+1)
-					li_num_allegati=1
-					ls_nome_allegato[1]=ls_nome_pdf
-					ls_formato_allegato[1]="PDF"
-					ls_des_allegato[1]="Allegato_1"
-					ls_allegato[1]=ls_base64_pdf
-					 ls_alg_compressione[1]=""
+					//formato = estensione del file (FormatoAttachment max 10 caratteri)
+					ls_ext_allegato=""
+					li_pos=0
+					do while pos(ls_nome_pdf, ".", li_pos+1)>0
+						li_pos=pos(ls_nome_pdf, ".", li_pos+1)
+					loop
+					if li_pos>0 then ls_ext_allegato=upper(mid(ls_nome_pdf, li_pos+1, 10))
+					//NomeAttachment max 60 caratteri: accorcio il nome tenendo l'estensione
+					if len(ls_nome_pdf)>60 then
+						if ls_ext_allegato<>"" then
+							ls_nome_pdf=left(ls_nome_pdf, 60 - len(ls_ext_allegato) - 1)+"."+lower(ls_ext_allegato)
+						else
+							ls_nome_pdf=left(ls_nome_pdf, 60)
+						end if
+					end if
+					li_num_allegati++
+					ls_nome_allegato[li_num_allegati]=ls_nome_pdf
+					ls_formato_allegato[li_num_allegati]=ls_ext_allegato
+					ls_des_allegato[li_num_allegati]="Allegato_"+string(li_num_allegati)
+					ls_allegato[li_num_allegati]=ls_base64_pdf
+					ls_alg_compressione[li_num_allegati]=""
 				end if
 			else
-				messagebox("Attenzione!", "Impossibile aprire il file PDF: "+ls_percorso_pdf)
+				messagebox("Attenzione!", "Impossibile aprire l'allegato: "+ls_percorso_pdf)
 			end if
-		end if
+		loop
 		//
 		//20260801 gstisco l'allegato pdf fine
 		for a=1 to li_num_allegati
 			Xml_str +="<Allegati>		~n"  //2.5 
 				Xml_str +="<NomeAttachment>"+ls_nome_allegato[a]+"</NomeAttachment>	~n"
 				if ls_alg_compressione[a]> " " then Xml_str +="<AlgoritmoCompressione>"+ls_alg_compressione[a]+"</AlgoritmoCompressione>	~n"
-				Xml_str +=" <FormatoAttachment>"+ls_formato_allegato[a]+"</FormatoAttachment>	~n"
+				if ls_formato_allegato[a]> " " then Xml_str +=" <FormatoAttachment>"+ls_formato_allegato[a]+"</FormatoAttachment>	~n"
 				Xml_str +="<DescrizioneAttachment>"+ls_des_allegato[a]+"</DescrizioneAttachment>	~n"
 				Xml_str +=" <Attachment>"+ls_allegato[a]+"</Attachment>	~n"
 			Xml_str +="</Allegati>		~n"  //2.5 fine
