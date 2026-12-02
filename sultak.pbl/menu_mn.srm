@@ -309,6 +309,8 @@ type m_analisipartite from menu within m_utility
 end type
 type m_importadanitatron from menu within m_utility
 end type
+type m_importanitafile from menu within m_utility
+end type
 type m_proponiguidainderivazione from menu within m_utility
 end type
 type m_importaarticolicsv from menu within m_utility
@@ -333,6 +335,7 @@ m_vediarticoliingiacenza m_vediarticoliingiacenza
 m_rigaautomaticaparametri m_rigaautomaticaparametri
 m_analisipartite m_analisipartite
 m_importadanitatron m_importadanitatron
+m_importanitafile m_importanitafile
 m_proponiguidainderivazione m_proponiguidainderivazione
 m_importaarticolicsv m_importaarticolicsv
 m_chiudipartita m_chiudipartita
@@ -3317,6 +3320,7 @@ m_vediarticoliingiacenza m_vediarticoliingiacenza
 m_rigaautomaticaparametri m_rigaautomaticaparametri
 m_analisipartite m_analisipartite
 m_importadanitatron m_importadanitatron
+m_importanitafile m_importanitafile
 m_proponiguidainderivazione m_proponiguidainderivazione
 m_importaarticolicsv m_importaarticolicsv
 m_chiudipartita m_chiudipartita
@@ -3357,6 +3361,7 @@ this.m_vediarticoliingiacenza=create m_vediarticoliingiacenza
 this.m_rigaautomaticaparametri=create m_rigaautomaticaparametri
 this.m_analisipartite=create m_analisipartite
 this.m_importadanitatron=create m_importadanitatron
+this.m_importanitafile=create m_importanitafile
 this.m_proponiguidainderivazione=create m_proponiguidainderivazione
 this.m_importaarticolicsv=create m_importaarticolicsv
 this.m_chiudipartita=create m_chiudipartita
@@ -3377,6 +3382,7 @@ this.Item[UpperBound(this.Item)+1]=this.m_vediarticoliingiacenza
 this.Item[UpperBound(this.Item)+1]=this.m_rigaautomaticaparametri
 this.Item[UpperBound(this.Item)+1]=this.m_analisipartite
 this.Item[UpperBound(this.Item)+1]=this.m_importadanitatron
+this.Item[UpperBound(this.Item)+1]=this.m_importanitafile
 this.Item[UpperBound(this.Item)+1]=this.m_proponiguidainderivazione
 this.Item[UpperBound(this.Item)+1]=this.m_importaarticolicsv
 this.Item[UpperBound(this.Item)+1]=this.m_chiudipartita
@@ -3401,6 +3407,7 @@ destroy(this.m_vediarticoliingiacenza)
 destroy(this.m_rigaautomaticaparametri)
 destroy(this.m_analisipartite)
 destroy(this.m_importadanitatron)
+destroy(this.m_importanitafile)
 destroy(this.m_proponiguidainderivazione)
 destroy(this.m_importaarticolicsv)
 destroy(this.m_chiudipartita)
@@ -4018,6 +4025,37 @@ this.bitmapgradient = true
 end on
 
 on m_importadanitatron.destroy
+call super::destroy
+end on
+
+type m_importanitafile from menu within m_utility
+end type
+
+event clicked;//20261201 file .nita (JSON) mandato da Silverdreams
+OpenSheet(w_imp_nita, w_mdi, 2, Original!)
+end event
+
+on m_importanitafile.create
+call super::create
+this.text = "Importa file .nita (Silverdreams)"
+this.menutextcolor = 134217735
+this.menubackcolor = 134217732
+this.menuhighlightcolor = 134217741
+this.textsize = 8
+this.weight = 400
+this.facename = "Tahoma"
+this.titlebackcolor = 134217730
+this.bitmapbackcolor = 12632256
+this.menubitmaps = true
+this.titlegradient = true
+this.toolbartextcolor = 134217746
+this.toolbarbackcolor = 67108864
+this.toolbarhighlightcolor = 134217741
+this.toolbargradient = true
+this.bitmapgradient = true
+end on
+
+on m_importanitafile.destroy
 call super::destroy
 end on
 

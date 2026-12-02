@@ -1,0 +1,26 @@
+﻿global type f_cartella_sultak from function_object
+end type
+
+forward prototypes
+global function string f_cartella_sultak ()
+end prototypes
+
+global function string f_cartella_sultak ();//20261201 cartella di Sultak (senza \ finale): quella dell exe in esecuzione (GetModuleFileNameA, come w_mdi.wf_carica_db).
+//Dall IDE l exe e' PowerBuilder (PB250.exe): in quel caso C:\sultak, come la ricerca dell ini.
+string ls_path, ls_exe
+long ll_pos, ll_last
+
+ls_path = fill("*", 256)
+GetModuleFileNameA(0, ls_path, 256)
+ls_path = trim(ls_path)
+ll_last = 0
+ll_pos = pos(ls_path, "\")
+do while ll_pos > 0
+	ll_last = ll_pos
+	ll_pos = pos(ls_path, "\", ll_pos + 1)
+loop
+if ll_last <= 0 then return "C:\sultak"
+ls_exe = upper(mid(ls_path, ll_last + 1))
+if left(ls_exe, 2) = "PB" then return "C:\sultak"
+return left(ls_path, ll_last - 1)
+end function

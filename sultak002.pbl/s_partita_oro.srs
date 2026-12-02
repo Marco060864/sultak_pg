@@ -10,5 +10,6 @@
 	long		l_id_riga_scarico
 	date		data_inizio_saldi
 	decimal{2}		dc_legato
+	decimal{4}		dc_non_prezioso
 end type
 

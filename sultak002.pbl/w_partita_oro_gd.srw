@@ -58,7 +58,14 @@ for i =1 to dw_2.rowcount()
 		dw_2.trigger event clicked(5, 5, i, dw_2.object.datawindow)
 	end if
 next
-s_par.dc_finocalo=adc_da_scaricare*s_par.dc_coef_calo/1000
+//20261202 il fino si calcola togliendo il non prezioso, come in w_doc_ff:
+//prima era legato*calo/1000 e con non prezioso > 0 scaricava troppo
+decimal ldc_np
+ldc_np = s_par.dc_non_prezioso
+if isnull(ldc_np) then ldc_np = 0
+if isnull(adc_da_scaricare) then adc_da_scaricare = 0
+s_par.dc_finocalo = round((adc_da_scaricare - ldc_np) * s_par.dc_coef_calo / 1000, 2)
+if isnull(s_par.dc_finocalo) or s_par.dc_finocalo < 0 then s_par.dc_finocalo = 0
 
 end subroutine
 
@@ -123,7 +130,12 @@ for a= 1 to i - 1
 		ldc_tot_scarico -= ldc_da_reintegrare[a]
 		dw_2.setitem(ll_riga_trovata, "tot_scarico", ldc_tot_scarico)
 	else
-		messagebox("ODDIO!", "MHA!")
+		//20261202 era messagebox("ODDIO!", "MHA!"). Succede quando un carico gia' usato
+		//da questa riga e' stato chiuso (partita_oro='C') o non rientra piu' nei criteri
+		//(cliente, titolo, data). Il suo vecchio scarico resta a 0 e viene tolto su Ok.
+		messagebox("Attenzione!", "Un carico gia' scaricato da questa riga non e' piu' disponibile~r~n" + &
+			"(partita chiusa, oppure cliente, titolo o data non corrispondono piu').~r~n" + &
+			"Quello scarico viene tolto: scegliere le partite fra quelle elencate.")
 	end if
 next 
 post wf_scarica()
@@ -256,15 +268,65 @@ string text = "Ok"
 end type
 
 event clicked;decimal ldc_somma_scarico, ldc_da_scaricare, ldc_legato_scaricato
+//20261202 ritorno al chiamante (w_doc_ff.wf_gestisci_partita_oro): il legato da mettere
+//nella riga; 0 = annullato, la riga torna al peso di prima.
+long ll_i
+integer li_ret
+decimal ldc_quota
+
+ldc_legato_scaricato = 0
+dw_1.accepttext()
+
+//20261202 (a) gli scarichi vecchi non riselezionati restavano salvati a quota 0,00:
+//si tolgono. Il loro delete parte con lo stesso update, nella stessa transazione.
+for ll_i = dw_1.rowcount() to 1 step -1
+	ldc_quota = dw_1.getitemdecimal(ll_i, "scarico")
+	if isnull(ldc_quota) then ldc_quota = 0
+	if ldc_quota <= 0 then dw_1.deleterow(ll_i)
+next
+
+if dw_2.rowcount()=0 or dw_2.GetSelectedRow(0)=0 then
+	//20261202 (b) nessuna partita scelta: prima "Ok" valeva come "Annulla" e la riga
+	//tornava al peso di prima (una riga nuova restava senza peso)
+	if messagebox("Attenzione!", "Nessuna partita scelta.~r~n~r~nCreare la riga SENZA scarico partite?~r~n" + &
+		"(Si' = la riga tiene il peso e gli eventuali scarichi precedenti vengono tolti;~r~n" + &
+		" No = la riga torna come prima)", question!, yesno!) = 1 then
+		li_ret = dw_1.trigger event ue_update()
+		if li_ret <> 1 then
+			//(c) salvataggio fallito: ue_update ha gia' fatto rollback e mostrato l'errore
+			closewithreturn(parent, 0)
+			return
+		end if
+		ldc_legato_scaricato = dw_3.getitemdecimal(1, "da_scaricare")
+		if isnull(ldc_legato_scaricato) then ldc_legato_scaricato = 0
+	end if
+	closewithreturn(parent, ldc_legato_scaricato)
+	return
+end if
 
 if dw_2.rowcount()>0 and dw_2.GetSelectedRow(0)>0 then
 	//if messagebox("Salvare?", "Salvare i dati prima di chiudere?", stopsign!, yesno!)=1 then
-	
-		dw_1.trigger event ue_update()
+
+		li_ret = dw_1.trigger event ue_update()
+		//20261202 (c) prima l'esito non si guardava: con il salvataggio fallito la riga
+		//cambiava peso senza scarichi. Ora si annulla: peso e scarichi restano come prima.
+		if li_ret <> 1 then
+			closewithreturn(parent, 0)
+			return
+		end if
 	//end if
 	ldc_somma_scarico=dw_2.getitemdecimal(1, "c_somma_scarico")
 	ldc_legato_scaricato=dw_2.getitemdecimal(1, "c_scarico_legato")
 	ldc_da_scaricare=dw_3.getitemdecimal(1, "da_scaricare")
+	//20261202 il legato scaricato dalle partite non comprende il non prezioso, che pero'
+	//fa parte del peso della riga: senza aggiungerlo, con non prezioso > 0 chiedeva
+	//sempre "carico non sufficiente" e con No la riga perdeva il non prezioso dal peso
+	if isnull(ldc_legato_scaricato) then ldc_legato_scaricato = 0
+	if not isnull(s_par.dc_non_prezioso) then
+		if s_par.dc_non_prezioso > 0 and ldc_legato_scaricato > 0 then
+			ldc_legato_scaricato = ldc_legato_scaricato + s_par.dc_non_prezioso
+		end if
+	end if
 	if abs( ldc_da_scaricare -  ldc_legato_scaricato)  < 0.2 then
 		ldc_legato_scaricato=ldc_da_scaricare
 	else

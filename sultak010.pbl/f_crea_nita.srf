@@ -1,0 +1,296 @@
+﻿global type f_crea_nita from function_object
+end type
+
+forward prototypes
+global function string f_crea_nita (long al_id_doc, string as_prezzi)
+end prototypes
+
+global function string f_crea_nita (long al_id_doc, string as_prezzi);//20261201 crea il file .nita (JSON, formato nita-doc v1, uguale a Nitatron) del documento al_id_doc,
+//da allegare alla mail per Silverdreams, che lo importa in w_new_imp_doc_e_righe e lo confronta con il RIENFOR.
+//Le chiavi sono i nomi delle colonne di Nitatron (ds_documento_2016 / ds_riga_documento_2016 / ds_articolo_2016),
+//riempite dai dati di Sultak; gli id di Sultak NON valgono in Nitatron, quindi:
+//- articolo: id_articolo = art_id di Sultak (lega righe e articoli), codice_articolo = art_codice,
+//  id_articolo_destinatario = art_codice se e' un numero (in Sultak art_codice = id_articolo di Silverdreams)
+//- bollettina: 7 cifre da rdoc.num_bollettina; provv_imp_subage_2 = rdoc.id_taglia (riga bollettina di Silverdreams)
+//Prezzi solo se as_prezzi = 'S'. Ritorna il percorso del file, "" se non e' stato creato (gia' detto all utente).
+string ls_az_rag, ls_az_cod, ls_az_piva, ls_guida, ls_numero, ls_dest_rag, ls_dest_piva, ls_nome, ls_file, ls_json, ls_bol
+string ls_des, ls_art_cod, ls_art_des, ls_um, ls_um_tipo, ls_metallo
+long ll_conto, ll_root, ll_h, ll_obj, ll_arr, ll_arr_art, ll_num_riga, ll_num_bol, ll_id_taglia, ll_art, ll_n_art, a
+long ll_art_fatti[]
+string ls_art_cod_fatti[], ls_art_des_fatti[]
+integer li_file
+boolean lb_fatto, lb_prezzi
+decimal ldc_qta, ldc_peso, ldc_finoecalo, ldc_coef_calo, ldc_pr_pezzo, ldc_pr_man, ldc_pr_compl, ldc_titolo, ldc_fino
+decimal ldc_peso_netto, ldc_peso_lordo
+date ldt_data
+JsonGenerator ljg
+string ls_vuote = ""	//20261201 righe vuote escluse
+
+lb_prezzi = (as_prezzi = "S")
+
+ls_az_rag = ""
+ls_az_cod = ""
+ls_az_piva = ""
+select min(az_rag_sociale), min(az_codice), min(az_pi)
+into :ls_az_rag, :ls_az_cod, :ls_az_piva
+from dba.azienda;
+if isnull(ls_az_rag) then ls_az_rag = ""
+if isnull(ls_az_cod) then ls_az_cod = ""
+if isnull(ls_az_piva) then ls_az_piva = ""
+
+ls_numero = ""
+ls_guida = ""
+select d.doc_numero, d.doc_data, d.doc_conto_id, g.guida_codice, d.peso_netto, d.peso_lordo
+into :ls_numero, :ldt_data, :ll_conto, :ls_guida, :ldc_peso_netto, :ldc_peso_lordo
+from dba.doc d, dba.guida g
+where g.guida_id = d.guida_id
+and d.doc_id = :al_id_doc;
+if sqlca.sqlcode <> 0 then
+	messagebox("Attenzione!", "File .nita non creato: documento non trovato (" + string(al_id_doc) + ").")
+	return ""
+end if
+if isnull(ls_numero) then ls_numero = ""
+if isnull(ls_guida) then ls_guida = ""
+ls_dest_rag = ""
+ls_dest_piva = ""
+select a.ana_rag_sociale, a.ana_p_iva
+into :ls_dest_rag, :ls_dest_piva
+from dba.conto c, dba.ana a
+where a.ana_id = c.ana_id
+and c.conto_id = :ll_conto;
+if isnull(ls_dest_rag) then ls_dest_rag = ""
+if isnull(ls_dest_piva) then ls_dest_piva = ""
+
+ljg = create JsonGenerator
+ll_root = ljg.CreateJsonObject()
+ll_h = ljg.AddItemObject(ll_root, "intestazione")
+ljg.AddItemString(ll_h, "formato", "nita-doc")
+ljg.AddItemNumber(ll_h, "versione", 1)
+ljg.AddItemString(ll_h, "programma", "Sultak")
+ljg.AddItemString(ll_h, "creato_il", string(today(), "yyyy-mm-dd") + "T" + string(now(), "hh:mm:ss"))
+ljg.AddItemBoolean(ll_h, "prezzi", lb_prezzi)
+ll_obj = ljg.AddItemObject(ll_h, "mittente")
+ljg.AddItemString(ll_obj, "partita_iva", trim(ls_az_piva))
+ljg.AddItemString(ll_obj, "ragione_sociale", trim(ls_az_rag))
+ll_obj = ljg.AddItemObject(ll_h, "destinatario")
+ljg.AddItemString(ll_obj, "partita_iva", trim(ls_dest_piva))
+ljg.AddItemString(ll_obj, "ragione_sociale", trim(ls_dest_rag))
+ljg.AddItemString(ll_obj, "codice_presso_mittente", string(ll_conto))
+
+//testata: solo i dati che hanno senso anche in Nitatron (gli id li mette chi importa)
+ll_obj = ljg.AddItemObject(ll_root, "documento")
+ljg.AddItemString(ll_obj, "tipo_documento", trim(ls_guida))
+ljg.AddItemString(ll_obj, "num_documento", trim(ls_numero))
+if isnull(ldt_data) then
+	ljg.AddItemNull(ll_obj, "data_documento")
+else
+	ljg.AddItemString(ll_obj, "data_documento", string(ldt_data, "yyyy-mm-dd"))
+end if
+if isnull(ldc_peso_netto) then
+	ljg.AddItemNull(ll_obj, "peso_netto")
+else
+	ljg.AddItemNumber(ll_obj, "peso_netto", double(ldc_peso_netto))
+end if
+if isnull(ldc_peso_lordo) then
+	ljg.AddItemNull(ll_obj, "peso_lordo")
+else
+	ljg.AddItemNumber(ll_obj, "peso_lordo", double(ldc_peso_lordo))
+end if
+
+//righe
+ll_arr = ljg.AddItemArray(ll_root, "righe")
+DECLARE c_righe CURSOR FOR
+	select r.rdoc_numero, r.rdoc_descrizione, r.rdoc_qta, r.rdoc_peso, r.finoecalo, r.rdoc_calo,
+		r.rdoc_pr_pezzo, r.rdoc_pr_man, r.rdoc_pr_gr_complessivo, r.num_bollettina, r.id_taglia, r.rdoc_art_id,
+		a.art_codice, a.art_descrizione, u.um_codice, u.um_tipo, m.met_metallo, t.tit_titolo
+	from dba.rdoc r
+	left outer join dba.art a on a.art_id = r.rdoc_art_id
+	left outer join dba.u_misura u on u.um_id = r.um_id
+	left outer join dba.titolo t on t.tit_id = r.tit_id
+	left outer join dba.metallo m on m.met_id = t.tit_met_id
+	where r.rdoc_doc_id = :al_id_doc
+	order by r.rdoc_numero;
+OPEN c_righe;
+if sqlca.sqlcode <> 0 then
+	messagebox("Attenzione!", "File .nita non creato: righe non lette~r~n" + sqlca.sqlerrtext)
+	destroy ljg
+	return ""
+end if
+do while true
+	setnull(ll_num_riga)
+	setnull(ls_des)
+	setnull(ldc_qta)
+	setnull(ldc_peso)
+	setnull(ldc_finoecalo)
+	setnull(ldc_coef_calo)
+	setnull(ldc_pr_pezzo)
+	setnull(ldc_pr_man)
+	setnull(ldc_pr_compl)
+	setnull(ll_num_bol)
+	setnull(ll_id_taglia)
+	setnull(ll_art)
+	setnull(ls_art_cod)
+	setnull(ls_art_des)
+	setnull(ls_um)
+	setnull(ls_um_tipo)
+	setnull(ls_metallo)
+	setnull(ldc_titolo)
+	FETCH c_righe INTO :ll_num_riga, :ls_des, :ldc_qta, :ldc_peso, :ldc_finoecalo, :ldc_coef_calo,
+		:ldc_pr_pezzo, :ldc_pr_man, :ldc_pr_compl, :ll_num_bol, :ll_id_taglia, :ll_art,
+		:ls_art_cod, :ls_art_des, :ls_um, :ls_um_tipo, :ls_metallo, :ldc_titolo;
+	if sqlca.sqlcode <> 0 then exit
+	if isnull(ls_des) then ls_des = ""
+	if isnull(ls_art_cod) then ls_art_cod = ""
+	if isnull(ls_art_des) then ls_art_des = ""
+	if isnull(ls_um) then ls_um = ""
+	if isnull(ls_um_tipo) then ls_um_tipo = ""
+	if isnull(ls_metallo) then ls_metallo = ""
+	ls_art_cod = trim(ls_art_cod)
+	//20261201 riga vuota (senza articolo ne descrizione): non va nel .nita (utente)
+	if (isnull(ll_art) or ll_art = 0) and trim(ls_des) = "" then
+		if isnull(ll_num_riga) then
+			ls_vuote = ls_vuote + " ?"
+		else
+			ls_vuote = ls_vuote + " " + string(ll_num_riga)
+		end if
+		continue
+	end if
+
+	ll_obj = ljg.AddItemObject(ll_arr)
+	if isnull(ll_num_riga) then ljg.AddItemNull(ll_obj, "num_riga") else ljg.AddItemNumber(ll_obj, "num_riga", ll_num_riga)
+	ljg.AddItemString(ll_obj, "descrizione", ls_des)
+	if isnull(ldc_qta) then ljg.AddItemNull(ll_obj, "quantita") else ljg.AddItemNumber(ll_obj, "quantita", double(ldc_qta))
+	if isnull(ldc_peso) then ljg.AddItemNull(ll_obj, "peso_netto") else ljg.AddItemNumber(ll_obj, "peso_netto", double(ldc_peso))
+	//fino dal titolo, calo = fino+calo di Sultak meno il fino
+	setnull(ldc_fino)
+	if not isnull(ldc_peso) and not isnull(ldc_titolo) then
+		if ldc_titolo > 0 then ldc_fino = round(ldc_peso * ldc_titolo / 1000, 2)
+	end if
+	if isnull(ldc_fino) then
+		ljg.AddItemNull(ll_obj, "fino")
+		ljg.AddItemNull(ll_obj, "calo")
+	else
+		ljg.AddItemNumber(ll_obj, "fino", double(ldc_fino))
+		if isnull(ldc_finoecalo) then
+			ljg.AddItemNull(ll_obj, "calo")
+		else
+			ljg.AddItemNumber(ll_obj, "calo", double(round(ldc_finoecalo - ldc_fino, 2)))
+		end if
+	end if
+	if isnull(ldc_coef_calo) then ljg.AddItemNull(ll_obj, "coef_calo") else ljg.AddItemNumber(ll_obj, "coef_calo", double(ldc_coef_calo))
+	//prezzi: a pezzo -> prezzo e prezzo_complessivo; a peso -> prezzo_manifattura (come li legge Nitatron)
+	if lb_prezzi then
+		if ls_um_tipo = "N" then
+			if isnull(ldc_pr_pezzo) then ljg.AddItemNull(ll_obj, "prezzo") else ljg.AddItemNumber(ll_obj, "prezzo", double(ldc_pr_pezzo))
+			if isnull(ldc_pr_pezzo) then ljg.AddItemNull(ll_obj, "prezzo_complessivo") else ljg.AddItemNumber(ll_obj, "prezzo_complessivo", double(ldc_pr_pezzo))
+			ljg.AddItemNull(ll_obj, "prezzo_manifattura")
+		else
+			ljg.AddItemNull(ll_obj, "prezzo")
+			if isnull(ldc_pr_compl) or ldc_pr_compl = 0 then
+				ljg.AddItemNull(ll_obj, "prezzo_complessivo")
+			else
+				ljg.AddItemNumber(ll_obj, "prezzo_complessivo", double(ldc_pr_compl))
+			end if
+			if isnull(ldc_pr_man) then ljg.AddItemNull(ll_obj, "prezzo_manifattura") else ljg.AddItemNumber(ll_obj, "prezzo_manifattura", double(ldc_pr_man))
+		end if
+	else
+		ljg.AddItemNull(ll_obj, "prezzo")
+		ljg.AddItemNull(ll_obj, "prezzo_complessivo")
+		ljg.AddItemNull(ll_obj, "prezzo_manifattura")
+	end if
+	//bollettina
+	ls_bol = ""
+	if not isnull(ll_num_bol) then
+		if ll_num_bol > 0 then ls_bol = string(ll_num_bol, "0000000")
+	end if
+	if ls_bol = "" then
+		ljg.AddItemNull(ll_obj, "provv_imp_carea")
+	else
+		ljg.AddItemNumber(ll_obj, "provv_imp_carea", ll_num_bol)
+	end if
+	if isnull(ll_id_taglia) or ll_id_taglia <= 0 then
+		ljg.AddItemNull(ll_obj, "provv_imp_subage_2")
+	else
+		ljg.AddItemNumber(ll_obj, "provv_imp_subage_2", ll_id_taglia)
+	end if
+	ljg.AddItemString(ll_obj, "bollettina", ls_bol)
+	//articolo
+	if isnull(ll_art) then
+		ljg.AddItemNull(ll_obj, "id_articolo")
+	else
+		ljg.AddItemNumber(ll_obj, "id_articolo", ll_art)
+	end if
+	ljg.AddItemString(ll_obj, "codice_articolo", ls_art_cod)
+	if ls_art_cod <> "" and isnumber(ls_art_cod) then
+		ljg.AddItemNumber(ll_obj, "id_articolo_destinatario", long(ls_art_cod))
+	else
+		ljg.AddItemNull(ll_obj, "id_articolo_destinatario")
+	end if
+	ljg.AddItemString(ll_obj, "unita_misura", trim(ls_um))
+	ljg.AddItemString(ll_obj, "metallo", trim(ls_metallo))
+	if isnull(ldc_titolo) then
+		ljg.AddItemNull(ll_obj, "titolo")
+	else
+		ljg.AddItemNumber(ll_obj, "titolo", double(ldc_titolo))
+	end if
+	//articolo una volta sola
+	if not isnull(ll_art) then
+		lb_fatto = false
+		for a = 1 to ll_n_art
+			if ll_art_fatti[a] = ll_art then lb_fatto = true
+		next
+		if not lb_fatto then
+			ll_n_art++
+			ll_art_fatti[ll_n_art] = ll_art
+			ls_art_cod_fatti[ll_n_art] = ls_art_cod
+			ls_art_des_fatti[ll_n_art] = ls_art_des
+		end if
+	end if
+loop
+CLOSE c_righe;
+if ls_vuote <> "" then messagebox("File .nita", "Righe vuote (senza articolo ne descrizione) NON passate nel file .nita: riga" + ls_vuote)
+
+//articoli (id_articolo = art_id di Sultak, come nelle righe)
+ll_arr_art = ljg.AddItemArray(ll_root, "articoli")
+for a = 1 to ll_n_art
+	ll_obj = ljg.AddItemObject(ll_arr_art)
+	ljg.AddItemNumber(ll_obj, "id_articolo", ll_art_fatti[a])
+	ljg.AddItemString(ll_obj, "codice", ls_art_cod_fatti[a])
+	ljg.AddItemString(ll_obj, "descrizione", trim(ls_art_des_fatti[a]))
+	if ls_art_cod_fatti[a] <> "" and isnumber(ls_art_cod_fatti[a]) then
+		ljg.AddItemNumber(ll_obj, "id_articolo_destinatario", long(ls_art_cod_fatti[a]))
+	else
+		ljg.AddItemNull(ll_obj, "id_articolo_destinatario")
+	end if
+next
+ljg.AddItemArray(ll_root, "unita_confezione")
+ls_json = ljg.GetJsonString()
+destroy ljg
+
+//nome: AZIENDA_PROFILO_ANNO_NUMERO.nita, senza caratteri vietati nei nomi di file
+ls_nome = upper(trim(ls_az_cod)) + "_" + upper(trim(ls_guida)) + "_" + string(ldt_data, "yyyy") + "_" + trim(ls_numero)
+for a = 1 to len(ls_nome)
+	if pos(' /\:*?"<>|', mid(ls_nome, a, 1)) > 0 then ls_nome = replace(ls_nome, a, 1, "-")
+next
+//20261201 cartella exp_doc dentro la cartella di Sultak (utente: c:\nita sui pc con Sultak non c e)
+string ls_cartella
+ls_cartella = f_cartella_sultak() + "\exp_doc"
+if not DirectoryExists(ls_cartella) then CreateDirectory(ls_cartella)
+if not DirectoryExists(ls_cartella) then
+	messagebox("Attenzione!", "File .nita non creato: non si crea la cartella " + ls_cartella)
+	return ""
+end if
+ls_file = ls_cartella + "\" + ls_nome + ".nita"
+li_file = FileOpen(ls_file, TextMode!, Write!, LockWrite!, Replace!, EncodingUTF8!)
+if li_file < 1 then
+	messagebox("Attenzione!", "File .nita non creato: non si scrive " + ls_file)
+	return ""
+end if
+if FileWriteEx(li_file, ls_json) < 0 then
+	FileClose(li_file)
+	messagebox("Attenzione!", "File .nita non creato: errore di scrittura in " + ls_file)
+	return ""
+end if
+FileClose(li_file)
+return ls_file
+end function

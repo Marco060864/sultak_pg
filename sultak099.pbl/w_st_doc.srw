@@ -17,10 +17,12 @@ type cbx_importo from checkbox within w_st_doc
 end type
 type cbx_ordina from checkbox within w_st_doc
 end type
+type cbx_nita from checkbox within w_st_doc
+end type
 end forward
 
 global type w_st_doc from w_stampa
-integer width = 3461
+integer width = 3982
 integer height = 1820
 windowstate windowstate = maximized!
 long backcolor = 67108864
@@ -34,6 +36,7 @@ cbx_vedi_saldi cbx_vedi_saldi
 pb_2 pb_2
 cbx_importo cbx_importo
 cbx_ordina cbx_ordina
+cbx_nita cbx_nita
 end type
 global w_st_doc w_st_doc
 
@@ -139,6 +142,7 @@ this.cbx_vedi_saldi=create cbx_vedi_saldi
 this.pb_2=create pb_2
 this.cbx_importo=create cbx_importo
 this.cbx_ordina=create cbx_ordina
+this.cbx_nita=create cbx_nita
 iCurrent=UpperBound(this.Control)
 this.Control[iCurrent+1]=this.cb_mail
 this.Control[iCurrent+2]=this.cbx_prezzo_ddt
@@ -148,6 +152,7 @@ this.Control[iCurrent+5]=this.cbx_vedi_saldi
 this.Control[iCurrent+6]=this.pb_2
 this.Control[iCurrent+7]=this.cbx_importo
 this.Control[iCurrent+8]=this.cbx_ordina
+this.Control[iCurrent+9]=this.cbx_nita
 end on
 
 on w_st_doc.destroy
@@ -160,6 +165,7 @@ destroy(this.cbx_vedi_saldi)
 destroy(this.pb_2)
 destroy(this.cbx_importo)
 destroy(this.cbx_ordina)
+destroy(this.cbx_nita)
 end on
 
 event open;call super::open;long ll_id_sog_com, ll_id_reg,ll_id_iva, ll_conto_id
@@ -231,6 +237,83 @@ and d.doc_id=:il_id_doc
 and i.iva_id=*c.iva_id
 and d.doc_conto_id=c.conto_id
 ;
+//20261202 righe senza unita' di misura (vuota o non presente in u_misura): f_crea_fat_e le PERDE
+//(ds_riga_doc_ae fa join normale con u_misura) mentre totale documento e scadenze le contano.
+//Caso fattura 43/2026 AR Silver a Silver Dreams: 18 righe dai DDT 606 e 625 mancanti nell XML.
+//Avviso sempre; sui registri IV (fatture, note di credito...) la stampa NON si fa.
+long ll_righe_no_um
+string ls_righe_no_um, ls_msg_no_um
+ll_righe_no_um = 0
+ls_righe_no_um = ""
+select count(*), list(string(r.rdoc_numero), ', ' order by r.rdoc_numero)
+into :ll_righe_no_um, :ls_righe_no_um
+from dba.rdoc r
+where r.rdoc_doc_id = :il_id_doc
+and not exists (select 1 from dba.u_misura u where u.um_id = r.um_id);
+if sqlca.sqlcode <> 0 then ll_righe_no_um = 0
+if isnull(ll_righe_no_um) then ll_righe_no_um = 0
+if isnull(ls_righe_no_um) then ls_righe_no_um = ""
+if ll_righe_no_um > 0 then
+	if len(ls_righe_no_um) > 200 then ls_righe_no_um = left(ls_righe_no_um, 200) + "..."
+	ls_msg_no_um = "Ci sono " + string(ll_righe_no_um) + " righe senza unita' di misura.~r~n" + &
+		"Righe n.: " + ls_righe_no_um + "~r~n~r~n" + &
+		"Nella fattura elettronica queste righe NON vengono trasmesse,~r~n" + &
+		"mentre il totale del documento e le scadenze le contano."
+	if ls_tipo_reg = 'IV' then
+		messagebox("Stampa bloccata", ls_msg_no_um + "~r~n~r~nInserire l'unita' di misura nelle righe e ristampare.", StopSign!)
+		close(this)
+		return
+	else
+		messagebox("Attenzione!", ls_msg_no_um + "~r~n~r~nSe queste righe andranno in fattura, inserire l'unita' di misura.", Exclamation!)
+	end if
+end if
+//20261202 righe di scarico con partite oro scaricate solo in parte (o per niente):
+//capita con "carico insufficiente" o con righe nate senza passare dal peso.
+//Solo avviso. Escluse le righe componenti di distinta (id_riga_articolo_padre).
+long ll_righe_sc_parz
+string ls_righe_sc_parz
+ll_righe_sc_parz = 0
+ls_righe_sc_parz = ""
+select count(*), list(string(r.rdoc_numero), ', ')
+into :ll_righe_sc_parz, :ls_righe_sc_parz
+from dba.rdoc r, dba.causale c, dba.doc d, dba.guida g
+where r.rdoc_doc_id = :il_id_doc
+and c.caus_id = r.causale_id
+and c.caus_c_s = 'S'
+and d.doc_id = r.rdoc_doc_id
+and g.guida_id = d.guida_id
+and g.ges_partite in ('A', 'P')
+and exists (select 1 from dba.val_base v where v.attiva_partite = 'S')
+and r.id_riga_articolo_padre is null
+and isnull(r.finoecalo, 0) - isnull((select sum(ps.scarico) from dba.partita_scarico ps where ps.id_scarico = r.rdoc_id), 0) > 0.05;
+if sqlca.sqlcode <> 0 then ll_righe_sc_parz = 0
+if isnull(ll_righe_sc_parz) then ll_righe_sc_parz = 0
+if isnull(ls_righe_sc_parz) then ls_righe_sc_parz = ""
+if ll_righe_sc_parz > 0 then
+	if len(ls_righe_sc_parz) > 200 then ls_righe_sc_parz = left(ls_righe_sc_parz, 200) + "..."
+	messagebox("Attenzione!", "Ci sono " + string(ll_righe_sc_parz) + " righe con le partite oro scaricate solo in parte o non scaricate.~r~n" + &
+		"Righe n.: " + ls_righe_sc_parz + "~r~n~r~n" + &
+		"Nella stampa mancano i riferimenti ai documenti di carico.~r~n" + &
+		"Per completare: riaprire il documento e riscrivere il peso della riga.", Exclamation!)
+end if
+//20261201 file .nita per Silverdreams: casella gia' spuntata se l intestatario e' Silver Dreams
+//(partita IVA 02237900515, anche con IT davanti; in ripiego ragione sociale con "SILVER DR").
+//NON val_base.id_conto_import: su arsilver17 e' il conto 325, che non e' Silver Dreams (369).
+string ls_piva_nita, ls_rag_nita
+ls_piva_nita = ""
+ls_rag_nita = ""
+select a.ana_p_iva, a.ana_rag_sociale
+into :ls_piva_nita, :ls_rag_nita
+from dba.doc d, dba.conto c, dba.ana a
+where c.conto_id = d.doc_conto_id
+and a.ana_id = c.ana_id
+and d.doc_id = :il_id_doc;
+if isnull(ls_piva_nita) then ls_piva_nita = ""
+if isnull(ls_rag_nita) then ls_rag_nita = ""
+ls_piva_nita = upper(trim(ls_piva_nita))
+if left(ls_piva_nita, 2) = "IT" then ls_piva_nita = mid(ls_piva_nita, 3)
+if ls_piva_nita = "02237900515" or pos(upper(ls_rag_nita), "SILVER DR") > 0 then cbx_nita.checked = true
+
 if ls_tipo_reg='IV'  then
 	ls_dich=f_dich_intento(ll_conto_id, ldt_data_doc)
 	ls_ret=dw_1.modify("t_dich_intento.text='"+ls_dich+"'")
@@ -344,19 +427,20 @@ end if
 end event
 
 type pb_1 from w_stampa`pb_1 within w_st_doc
-integer x = 2926
+integer x = 3319
 integer y = 12
 integer weight = 700
 end type
 
 type cb_preview from w_stampa`cb_preview within w_st_doc
 boolean visible = false
-integer x = 2542
+integer x = 3497
 integer y = 12
 end type
 
 type dw_1 from w_stampa`dw_1 within w_st_doc
-integer y = 176
+integer y = 192
+integer width = 3867
 end type
 
 event dw_1::rbuttondown;call super::rbuttondown;string ls_path_stampe, dwsyntax, ls_azienda
@@ -425,12 +509,12 @@ end if
 end event
 
 type pb_salva_su_file from w_stampa`pb_salva_su_file within w_st_doc
-integer x = 2510
+integer x = 2958
 integer y = 12
 end type
 
 type pb_stampa from w_stampa`pb_stampa within w_st_doc
-integer x = 2738
+integer x = 3131
 integer y = 12
 end type
 
@@ -508,12 +592,14 @@ integer x = 1815
 integer y = 20
 integer width = 439
 integer height = 72
+string facename = "Segoe UI"
 end type
 
 type st_1 from w_stampa`st_1 within w_st_doc
 integer x = 1641
 integer y = 20
 integer width = 192
+string facename = "Segoe UI"
 string text = "St. Pgg."
 end type
 
@@ -521,6 +607,7 @@ type st_2 from w_stampa`st_2 within w_st_doc
 boolean visible = true
 integer x = 622
 integer width = 146
+string facename = "Segoe UI"
 end type
 
 type sle_copie from w_stampa`sle_copie within w_st_doc
@@ -528,22 +615,26 @@ boolean visible = true
 integer x = 773
 integer y = 28
 integer width = 169
+string facename = "Segoe UI"
 end type
 
 type sle_zoom from w_stampa`sle_zoom within w_st_doc
 integer x = 169
 integer y = 28
 integer width = 123
+string facename = "Segoe UI"
 end type
 
 type cb_7 from w_stampa`cb_7 within w_st_doc
 integer x = 41
 integer y = 28
+string facename = "Segoe UI"
 end type
 
 type cb_6 from w_stampa`cb_6 within w_st_doc
 integer x = 302
 integer y = 28
+string facename = "Segoe UI"
 end type
 
 type cb_pg_dopo from w_stampa`cb_pg_dopo within w_st_doc
@@ -559,24 +650,25 @@ integer width = 82
 end type
 
 type cb_esci from w_stampa`cb_esci within w_st_doc
-integer x = 3122
+integer x = 3666
 integer y = 28
 integer width = 210
+string facename = "Segoe UI"
 end type
 
 type cb_mail from commandbutton within w_st_doc
-integer x = 2272
+integer x = 2702
 integer y = 12
 integer width = 219
 integer height = 60
 integer taborder = 20
 boolean bringtotop = true
-integer textsize = -7
+integer textsize = -8
 integer weight = 400
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 string text = "E-Mail"
 end type
 
@@ -641,7 +733,18 @@ ls_azienda+"~r~n"+&
 "La preghiamo di eliminarlo senza copiarlo e di non inoltrarlo a terzi,~r~n"+&
 "dandocene gentilmente comunicazione. ~r~n"+&
 "Grazie."
+//20261201 testo unico IVA: dal 2027 la fattura e l art. 72 D.Lgs. 10/2026 (ex art. 21 DPR 633/72)
+if today() >= date("2027-01-01") then
+	if pos(s_mail.s_testo, "ARTICOLO 21 DPR 633/72") > 0 then s_mail.s_testo = replace(s_mail.s_testo, pos(s_mail.s_testo, "ARTICOLO 21 DPR 633/72"), 22, "ARTICOLO 72 D.LGS. 10/2026")
+end if
 s_mail.s_allegato[1]=ls_path+is_doc_per_stampa+".pdf"
+//20261201 file .nita per Silverdreams (prezzi solo se non e' spuntato No Prezzo)
+string ls_nita, ls_prezzi_nita
+if cbx_nita.checked then
+	if cbx_prezzo_ddt.checked then ls_prezzi_nita = "N" else ls_prezzi_nita = "S"
+	ls_nita = f_crea_nita(il_id_doc, ls_prezzi_nita)
+	if ls_nita <> "" then s_mail.s_allegato[2] = ls_nita
+end if
 s_mail.s_oggetto=is_doc_per_stampa
 openwithparm(w_invia_mail_new, s_mail )
 
@@ -712,6 +815,13 @@ ls_azienda+"~r~n"+&
 "dandocene gentilmente comunicazione. ~r~n"+&
 "Grazie."
 s_mail.s_allegato[1]=ls_path+is_doc_per_stampa+".pdf"
+//20261201 file .nita per Silverdreams (prezzi solo se non e' spuntato No Prezzo)
+string ls_nita, ls_prezzi_nita
+if cbx_nita.checked then
+	if cbx_prezzo_ddt.checked then ls_prezzi_nita = "N" else ls_prezzi_nita = "S"
+	ls_nita = f_crea_nita(il_id_doc, ls_prezzi_nita)
+	if ls_nita <> "" then s_mail.s_allegato[2] = ls_nita
+end if
 s_mail.s_oggetto=is_doc_per_stampa
 s_mail.l_id_doc=il_id_doc
 s_mail.s_tipo_ae=is_tipo_ae
@@ -728,7 +838,7 @@ integer weight = 400
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 long textcolor = 33554432
 long backcolor = 67108864
 string text = "No Prezzo"
@@ -742,18 +852,18 @@ end if
 end event
 
 type cb_1 from commandbutton within w_st_doc
-integer x = 2272
+integer x = 2702
 integer y = 76
 integer width = 219
 integer height = 68
 integer taborder = 18
 boolean bringtotop = true
-integer textsize = -7
+integer textsize = -8
 integer weight = 400
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 string text = "Busta"
 end type
 
@@ -804,7 +914,7 @@ integer weight = 400
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 long textcolor = 33554432
 long backcolor = 67108864
 string text = "Tutta Pg"
@@ -857,7 +967,7 @@ integer weight = 400
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 long textcolor = 33554432
 long backcolor = 67108864
 string text = "Vedi Saldi"
@@ -873,9 +983,9 @@ end if
 end event
 
 type pb_2 from picturebutton within w_st_doc
-integer x = 1998
+integer x = 2103
 integer y = 92
-integer width = 265
+integer width = 558
 integer height = 88
 integer taborder = 20
 boolean bringtotop = true
@@ -977,7 +1087,7 @@ integer weight = 400
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 long textcolor = 33554432
 long backcolor = 67108864
 string text = "Sì Importo"
@@ -991,9 +1101,9 @@ end if
 end event
 
 type cbx_ordina from checkbox within w_st_doc
-integer x = 1595
+integer x = 1623
 integer y = 92
-integer width = 375
+integer width = 416
 integer height = 72
 boolean bringtotop = true
 integer textsize = -8
@@ -1001,7 +1111,7 @@ integer weight = 400
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 long textcolor = 33554432
 long backcolor = 67108864
 string text = "Ord. Cod. Art."
@@ -1014,4 +1124,21 @@ else
 end if
 dw_1.sort()
 end event
+
+type cbx_nita from checkbox within w_st_doc
+integer x = 2286
+integer y = 12
+integer width = 375
+integer height = 76
+boolean bringtotop = true
+integer textsize = -8
+integer weight = 400
+fontcharset fontcharset = ansi!
+fontpitch fontpitch = variable!
+fontfamily fontfamily = swiss!
+string facename = "Segoe UI"
+long textcolor = 33554432
+long backcolor = 67108864
+string text = "Allega .nita"
+end type
 

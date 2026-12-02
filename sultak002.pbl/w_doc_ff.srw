@@ -167,6 +167,8 @@ public subroutine wf_gestisci_partita_oro (string as_peso, long al_row, decimal 
 protected subroutine wf_campi_trasporto (long al_id_guida)
 public subroutine wf_allinea_ddt_collegati (long al_riga)
 public function decimal wf_scarica_partite_auto (s_partita_oro astr)
+public subroutine wf_riscarica_riga (long al_row)
+public subroutine wf_riscarica_tutte ()
 end prototypes
 
 public subroutine wf_aggiorna_titolo (long al_riga_corrente);if al_riga_corrente>0 then
@@ -1291,6 +1293,9 @@ if ls_test='S' then
 		ldc_non_prezioso=round(tab_1.tabpage_2.dw_2.getitemdecimal(al_row, "rdoc_non_prezioso") ,2)
 		if isnull(ldc_non_prezioso) then ldc_non_prezioso=0
 		lstr_partita.dc_finocalo=round((lstr_partita.dc_legato -  ldc_non_prezioso) * lstr_partita.dc_coef_calo  /1000, 2)
+		//20261202 passato alla finestra manuale: se li' si cambia il peso, il fino va
+		//ricalcolato togliendo il non prezioso
+		lstr_partita.dc_non_prezioso = ldc_non_prezioso
 				
 		
 		lstr_partita.data_fine=tab_1.tabpage_1.dw_1.getitemdate(1, "doc_data")
@@ -1317,11 +1322,20 @@ if ls_test='S' then
 	 	//recupero il peso che c'era prima dell'itemchanged 20220728
 		if ls_ges_partite = "A" then
 			ldc_scaricato = wf_scarica_partite_auto(lstr_partita)
+			//20261202 -1 = errore (database rimasto com'era): rimetto il peso di prima.
+			//0 e' un valore valido (peso azzerato) e non va piu' trattato come annullamento.
+			if isnull(ldc_scaricato) or ldc_scaricato < 0 then ldc_scaricato = adc_peso_originale
+		elseif isnull(lstr_partita.dc_coef_calo) or lstr_partita.dc_coef_calo <= 0 then
+			//20261202 'P' con calo mancante: la finestra si aprirebbe con il fino vuoto e
+			//"Ok" rimetterebbe il peso vecchio senza dire nulla. Stessa gestione
+			//dell'automatico: avviso, peso tenuto, scarichi vecchi tolti.
+			ldc_scaricato = wf_scarica_partite_auto(lstr_partita)
+			if isnull(ldc_scaricato) or ldc_scaricato < 0 then ldc_scaricato = adc_peso_originale
 		else
 			openwithparm(w_partita_oro_gd, lstr_partita)
 			ldc_scaricato = message.doubleparm
+			if isnull(ldc_scaricato) or ldc_scaricato=0 then ldc_scaricato=adc_peso_originale //non si è scaricato lascio tutto com'era  	//recupero il peso che c'era prima dell'itemchanged 20220728
 		end if
-		if isnull(ldc_scaricato) or ldc_scaricato=0 then ldc_scaricato=adc_peso_originale //non si è scaricato lascio tutto com'era  	//recupero il peso che c'era prima dell'itemchanged 20220728
 		//if ldc_scaricato<>lstr_partita.dc_finocalo then
 			//prima passavo il fino ora passo il legato
 			//tab_1.tabpage_2.dw_2.post setitem(al_row, "rdoc_peso", ldc_scaricato / lstr_partita.dc_coef_calo*1000)
@@ -1333,10 +1347,35 @@ if ls_test='S' then
 		//"post wf_allinea_finocalo(row)" dell'itemchanged: senza modale quel
 		//post gira DOPO il cb_salva qui sotto, su un buffer che non viene piu'
 		//salvato, e finoecalo puo' restare a zero sul database. Lo allineo prima.
-		if ls_ges_partite = "A" then wf_allinea_finocalo(al_row)
-		 idw_corrente=tab_1.tabpage_2.dw_2 
+		//20261202 anche con 'P': il post dell'itemchanged gira dopo questo salvataggio
+		//e il fino poteva restare sbagliato (anche 0) sul database
+		wf_allinea_finocalo(al_row)
+		 idw_corrente=tab_1.tabpage_2.dw_2
 		cb_salva.trigger event clicked()
-		
+
+	else
+		//20261202 la causale non e' (piu') di scarico: gli scarichi della riga si tolgono,
+		//cosi' i grammi tornano disponibili per altre righe di scarico. Rimettendo una
+		//causale di scarico lo scarico riparte (itemchanged di dw_5).
+		long ll_id_rdoc_no_sc, ll_n_sc
+		string ls_err_sc
+		ll_id_rdoc_no_sc = tab_1.tabpage_2.dw_2.getitemnumber(al_row, "rdoc_id")
+		if ll_id_rdoc_no_sc > 0 then
+			ll_n_sc = 0
+			select count(*) into :ll_n_sc from dba.partita_scarico where id_scarico = :ll_id_rdoc_no_sc;
+			if isnull(ll_n_sc) then ll_n_sc = 0
+			if ll_n_sc > 0 then
+				delete from dba.partita_scarico where id_scarico = :ll_id_rdoc_no_sc;
+				if sqlca.sqlcode = 0 then
+					commit;
+				else
+					ls_err_sc = sqlca.sqlerrtext
+					rollback;
+					if isnull(ls_err_sc) then ls_err_sc = ""
+					messagebox("Errore!", "Non riesco a togliere gli scarichi partite della riga:~r~n" + ls_err_sc)
+				end if
+			end if
+		end if
 	end if
 end if
 end subroutine
@@ -1369,14 +1408,16 @@ long ll_righe, ll_riga, i
 integer li_num
 string ls_err
 
+//20261202 RITORNO: il legato da mettere nella riga (anche 0); -1 = errore, nulla e'
+//cambiato sul database e il chiamante rimette il peso di prima.
+//Liberazione degli scarichi vecchi e scrittura dei nuovi sono UNA transazione:
+//prima il delete veniva confermato subito e, se poi l'inserimento falliva, la riga
+//restava senza partite. La retrieve delle aperture usa la stessa connessione e
+//vede gia' il delete non confermato, quindi i residui sono giusti.
+ldc_legato = astr.dc_legato
+if isnull(ldc_legato) then ldc_legato = 0
 ldc_da_scaricare = astr.dc_finocalo
-if isnull(ldc_da_scaricare) then return 0
-if ldc_da_scaricare <= 0 then return 0
-if isnull(astr.dc_coef_calo) then return 0
-if astr.dc_coef_calo <= 0 then
-	messagebox("Attenzione!", "Coefficiente di calo mancante o a zero: le partite non sono state scaricate.")
-	return 0
-end if
+if isnull(ldc_da_scaricare) then ldc_da_scaricare = 0
 
 //soglia sotto la quale una partita si considera chiusa (come nella finestra)
 ldc_chiudi_a_gr = 0.1
@@ -1384,23 +1425,38 @@ select par_chiusa_residuo into :ldc_chiudi_a_gr from dba.val_base ;
 if isnull(ldc_chiudi_a_gr) then ldc_chiudi_a_gr = 0.1
 
 //--- 1) reintegro: via gli scarichi gia' fatti da QUESTA riga, altrimenti a
-//    ogni ritocco del peso i nuovi si sommerebbero ai vecchi
+//    ogni ritocco del peso i nuovi si sommerebbero ai vecchi. NON si conferma qui.
+//    20261202 si fa SEMPRE: prima con peso 0 o calo mancante si usciva prima e
+//    gli scarichi vecchi restavano appesi.
 lds_scarico = create datastore
 lds_scarico.dataobject = "d_partita_scarico_ra_gd"
 lds_scarico.settransobject(sqlca)
 ll_righe = lds_scarico.retrieve(astr.l_id_riga_scarico)
 if ll_righe > 0 then
 	lds_scarico.rowsmove(1, ll_righe, primary!, lds_scarico, 1, delete!)
-	if lds_scarico.update() = 1 then
-		commit;
-	else
-		rollback;
+	if lds_scarico.update() <> 1 then
 		ls_err = sqlca.sqlerrtext
+		rollback;
 		if isnull(ls_err) then ls_err = ""
 		messagebox("Errore!", "Non riesco a liberare gli scarichi precedenti:~r~n" + ls_err)
 		destroy lds_scarico
-		return 0
+		return -1
 	end if
+end if
+
+//senza calo non c'e' fino: la riga resta col peso scritto e senza scarichi
+if isnull(astr.dc_coef_calo) or astr.dc_coef_calo <= 0 then
+	commit;
+	destroy lds_scarico
+	messagebox("Attenzione!", "Coefficiente di calo mancante o a zero: la riga non scarica partite.~r~n" + &
+		"Inserire il calo e riscrivere il peso per scaricarle.")
+	return ldc_legato
+end if
+//peso a zero (o tutto non prezioso): niente da scaricare, scarichi vecchi tolti
+if ldc_da_scaricare <= 0 then
+	commit;
+	destroy lds_scarico
+	return ldc_legato
 end if
 
 //--- 2) partite aperte: stessi criteri della finestra manuale
@@ -1448,18 +1504,19 @@ for i = 1 to ll_righe
 next
 
 if li_num > 0 then
-	if lds_scarico.update() = 1 then
-		commit;
-	else
-		rollback;
+	if lds_scarico.update() <> 1 then
+		//20261202 il rollback annulla anche il reintegro: si torna esattamente a prima
 		ls_err = sqlca.sqlerrtext
+		rollback;
 		if isnull(ls_err) then ls_err = ""
-		messagebox("Errore!", "Scarico partite non riuscito:~r~n" + ls_err)
+		messagebox("Errore!", "Scarico partite non riuscito, la riga resta com'era:~r~n" + ls_err)
 		destroy lds_aperture
 		destroy lds_scarico
-		return 0
+		return -1
 	end if
 end if
+//conferma insieme reintegro e scarichi nuovi
+commit;
 
 //--- 4) legato effettivamente scaricato
 ldc_legato = round((astr.dc_finocalo - ldc_da_scaricare) * 1000 / astr.dc_coef_calo, 2)
@@ -1467,9 +1524,23 @@ ldc_legato = round((astr.dc_finocalo - ldc_da_scaricare) * 1000 / astr.dc_coef_c
 if abs(astr.dc_legato - ldc_legato) < 0.2 then ldc_legato = astr.dc_legato
 
 if ldc_da_scaricare > 0 then
-	messagebox("Attenzione!", "Carico insufficiente: restano " + &
-	    string(ldc_da_scaricare, "#,##0.00") + " di fino da scaricare.~r~n" + &
-	    "La riga del documento viene creata ugualmente.")
+	//20261202 messaggio esplicito: prima "restano X" sembrava la disponibilita' residua
+	if li_num = 0 then
+		messagebox("Attenzione!", "Nessun carico aperto per questo cliente e titolo fino alla data del documento.~r~n~r~n" + &
+		    "Fino della riga da scaricare: " + string(astr.dc_finocalo, "#,##0.000") + "~r~n" + &
+		    "Scaricato: 0~r~n~r~n" + &
+		    "La riga viene creata ugualmente, SENZA scarico partite.~r~n" + &
+		    "Quando arriva il carico riscrivere il peso della riga per scaricarla~r~n" + &
+		    "(la stampa del documento segnala le righe non scaricate).")
+	else
+		messagebox("Attenzione!", "Carico insufficiente.~r~n~r~n" + &
+		    "Fino della riga da scaricare: " + string(astr.dc_finocalo, "#,##0.000") + "~r~n" + &
+		    "Scaricato dalle partite aperte: " + string(astr.dc_finocalo - ldc_da_scaricare, "#,##0.000") + "~r~n" + &
+		    "NON scaricato: " + string(ldc_da_scaricare, "#,##0.000") + "~r~n~r~n" + &
+		    "La riga viene creata ugualmente, scaricata solo in parte.~r~n" + &
+		    "Quando arriva il carico riscrivere il peso della riga per completare lo scarico~r~n" + &
+		    "(la stampa del documento segnala le righe scaricate in parte).")
+	end if
 	//la riga mantiene il peso richiesto dall'utente
 	ldc_legato = astr.dc_legato
 end if
@@ -1479,6 +1550,35 @@ destroy lds_scarico
 
 return ldc_legato
 end function
+
+public subroutine wf_riscarica_riga (long al_row);//20261202 Rifa' lo scarico partite di una riga con il suo peso attuale.
+//Serve quando cambia qualcosa che non e' il peso ma da cui dipende lo scarico
+//(titolo, calo, non prezioso, causale, articolo) e dopo Duplica in derivazione.
+//wf_gestisci_partita_oro decide da se' se la riga va scaricata (val_base, causale,
+//guida.ges_partite) e, se la causale non e' di scarico, toglie gli scarichi vecchi.
+decimal ldc_peso
+
+if al_row < 1 then return
+if al_row > tab_1.tabpage_2.dw_2.rowcount() then return
+ldc_peso = tab_1.tabpage_2.dw_2.getitemdecimal(al_row, "rdoc_peso")
+if isnull(ldc_peso) then ldc_peso = 0
+//senza peso non c'e' niente da scaricare (e con 'P' si aprirebbe la finestra a vuoto)
+if ldc_peso <= 0 then return
+wf_gestisci_partita_oro(string(ldc_peso), al_row, ldc_peso)
+wf_allinea_finocalo(al_row)
+end subroutine
+
+public subroutine wf_riscarica_tutte ();//20261202 Cambiati intestatario o data del documento: gli scarichi partite gia'
+//fatti puntano alle partite del cliente/data di prima, quindi si rifanno tutti.
+long i, ll_righe
+
+tab_1.tabpage_2.dw_2.accepttext()
+ll_righe = tab_1.tabpage_2.dw_2.rowcount()
+if ll_righe < 1 then return
+for i = 1 to ll_righe
+	wf_riscarica_riga(i)
+next
+end subroutine
 
 on w_doc_ff.create
 int iCurrent
@@ -1805,6 +1905,9 @@ if idw_corrente=tab_1.tabpage_2.dw_2 then
 		ldc_c_calo=tab_1.tabpage_2.dw_2.getitemdecimal(ll_riga, "rdoc_calo")
 		if ldc_fc_resto>0 then
 			tab_1.tabpage_2.dw_2.setitem(ll_riga+1, "rdoc_peso", ldc_fc_resto/ ldc_c_calo*1000)
+			//20261202 il peso messo con setitem non passa dall'itemchanged: senza questo
+			//la riga duplicata restava senza scarico partite se l'utente non ritoccava il peso
+			post wf_riscarica_riga(ll_riga+1)
 		else
 			tab_1.tabpage_2.dw_2.setitem(ll_riga+1, "rdoc_peso", 0)
 		end if
@@ -2773,8 +2876,21 @@ choose case string(dwo.name)
 			messagebox("Attenzione!", "La data non rientra nell'esercizio scelto: cambiare l'esercizio e reinserire la data!")
 			post setcolumn("reg_id")
 			return 2
-			
-		end if				
+
+		end if
+		//20261202 le partite si scaricano fino alla data del documento: se cambia, rifaccio gli scarichi
+		date ldt_old_data_sc
+		ldt_old_data_sc = getitemdate(row, "doc_data")
+		if isnull(ldt_old_data_sc) then ldt_old_data_sc = date("1900-01-01")
+		if ldt_old_data_sc <> date(data) then post wf_riscarica_tutte()
+	case "doc_conto_id"
+		//20261202 cambiato intestatario: gli scarichi fatti puntano alle partite del cliente
+		//di prima, si rifanno tutti. Solo se cambia davvero: wf_apertura_da_stampe rilancia
+		//questo evento con lo stesso conto.
+		long ll_old_conto_sc
+		ll_old_conto_sc = getitemnumber(row, "doc_conto_id")
+		if isnull(ll_old_conto_sc) then ll_old_conto_sc = -1
+		if ll_old_conto_sc <> long(data) then post wf_riscarica_tutte()
 	case "paga_id"
 		ll_old_paga_id=getitemnumber(row, "paga_id")
 		if ll_old_paga_id>0 then
@@ -3321,6 +3437,32 @@ if dwo.name='iva_id' and row=1 then
 			setitem(i, "iva_id", long(data))
 		next
 	end if
+elseif dwo.name='rdoc_non_prezioso' then
+	//20261202 il non prezioso si modifica qui (dw_5, in sharedata con dw_2) e cambia
+	//il fino da scaricare: rifaccio lo scarico partite della riga, solo se cambia davvero
+	decimal ldc_old_np_5
+	ldc_old_np_5 = getitemdecimal(row, "rdoc_non_prezioso")
+	if isnull(ldc_old_np_5) then ldc_old_np_5 = -1
+	if ldc_old_np_5 <> dec(data) then post wf_riscarica_riga(row)
+elseif dwo.name='causale_id' then
+	//20261202 rimessa una causale di scarico: riparte lo scarico partite della riga
+	//('P' riapre la finestra, 'A' scarica da solo). Tolta la causale di scarico:
+	//gli scarichi della riga si tolgono subito (wf_gestisci_partita_oro, ramo else),
+	//anche con peso 0. Solo se la causale cambia davvero.
+	long ll_old_caus_5, ll_new_caus_5
+	string ls_c_s_5
+	ll_old_caus_5 = getitemnumber(row, "causale_id")
+	if isnull(ll_old_caus_5) then ll_old_caus_5 = -1
+	ll_new_caus_5 = long(data)
+	if ll_old_caus_5 <> ll_new_caus_5 then
+		setnull(ls_c_s_5)
+		select caus_c_s into :ls_c_s_5 from dba.causale where caus_id = :ll_new_caus_5;
+		if ls_c_s_5 = 'S' then
+			post wf_riscarica_riga(row)
+		else
+			post wf_gestisci_partita_oro("0", row, 0)
+		end if
+	end if
 elseif dwo.name='rdoc_descrizione' then
 	//20240815 se è una riga decrittiva (NON HA ARTICOLO) devo metere la qta=0,01 per poterla derivare eventualmente
 	ll_id_art=tab_1.tabpage_2.dw_2.getitemnumber(row, "rdoc_art_id")
@@ -3504,6 +3646,16 @@ CHOOSE CASE string(dwo.name)
 		wf_allinea_es_articolo(ll_art_id)
 		wf_metti_des_marco(long(data), row)
 		 post wf_allinea_finocalo(row)
+		//20261202 l'articolo porta titolo e calo: se la riga ha gia' il peso, rifaccio lo scarico
+		post wf_riscarica_riga(row)
+	case "tit_id"
+		//20261202 titolo cambiato dopo il peso: lo scarico partite va rifatto
+		//(solo se il valore cambia davvero, non quando l'evento viene rilanciato da codice).
+		//Il non prezioso si modifica in dw_5: il suo riscarico e' nell'itemchanged di dw_5.
+		long ll_old_val_sc
+		ll_old_val_sc = getitemnumber(row, "tit_id")
+		if isnull(ll_old_val_sc) then ll_old_val_sc = -1
+		if ll_old_val_sc <> long(data) then post wf_riscarica_riga(row)
 	case "um_id"
 		ll_um_id=long(data)
 		select um_tipo
@@ -3632,7 +3784,9 @@ CHOOSE CASE string(dwo.name)
 		ldc_peso_lordo=ldc_peso+ldc_old_tara
 		if ldc_peso - ldc_tara >0 then
 			setitem(row, "rdoc_peso",  ldc_peso_lordo - ldc_tara)
-			trigger event itemchanged(row, object.rdoc_peso, string (ldc_peso - ldc_tara))
+			//20261202 passava ldc_peso - ldc_tara (netto attuale meno tara nuova): sbagliato
+			//dalla seconda tara in poi, e wf_gestisci_partita_oro riscrive il peso con questo valore
+			trigger event itemchanged(row, object.rdoc_peso, string (ldc_peso_lordo - ldc_tara))
 		else
 			messagebox("Attenzione!", "Tara maggiore del peso!")
 			return 1
@@ -3648,6 +3802,11 @@ CHOOSE CASE string(dwo.name)
 			trigger event itemchanged(row, object.rdoc_peso, string (ldc_peso))
 			ldc_tara=getitemdecimal(row, "tara")
 			trigger event itemchanged(row, object.tara, string (ldc_tara))
+		else
+			//20261202 calo cambiato senza toccare il peso: cambia il fino, lo scarico va rifatto
+			ldc_old_calo=getitemdecimal(row, "rdoc_calo")
+			if isnull(ldc_old_calo) then ldc_old_calo = -1
+			if ldc_old_calo <> dec(data) then post wf_riscarica_riga(row)
 		end if
 		//post wf_allinea_finocalo(row)
 	case "n_fili", "n_lacci"
@@ -3662,7 +3821,9 @@ CHOOSE CASE string(dwo.name)
 			ldc_peso_attuale=getitemdecimal(row, "rdoc_peso")
 			if ldc_peso_attuale > ldc_peso then
 				setitem(row, "rdoc_peso", ldc_peso_attuale - ldc_peso )
-				trigger event itemchanged(row, object.rdoc_peso, string (ldc_peso))
+				//20261202 passava ldc_peso (il peso dei fili/lacci): le partite si scaricavano solo
+				//per i lacci e wf_gestisci_partita_oro metteva nella riga il peso dei lacci
+				trigger event itemchanged(row, object.rdoc_peso, string (ldc_peso_attuale - ldc_peso))
 			else
 				messagebox("Attenzione!", "Filo o laccio maggiore del peso!")
 			end if

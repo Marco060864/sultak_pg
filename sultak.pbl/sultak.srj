@@ -96,6 +96,8 @@ OBJ:C:\dati\sultak2025\sultak999.pbl,w_selezione_stampa,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,s_sel_stampa,s
 OBJ:C:\dati\sultak2025\sultak003.pbl,w_agenda,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_attr_art_gd,w
+OBJ:C:\dati\sultak2025\sultak010.pbl,f_crea_nita,f
+OBJ:C:\dati\sultak2025\sultak010.pbl,f_cartella_sultak,f
 OBJ:C:\dati\sultak2025\sultak099.pbl,w_art_esi_rpt,w
 OBJ:C:\dati\sultak2025\sultak010.pbl,d_rigadoc_imp,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_filo_laccio,w
@@ -158,6 +160,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_doc_ff,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_partita_scarico_ra_gd,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_doc_ff,d
 OBJ:C:\dati\sultak2025\sultak003.pbl,d_programma,d
+OBJ:C:\dati\sultak2025\sultak010.pbl,w_imp_nita,w
 OBJ:C:\dati\sultak2025\sultak022.pbl,d_cod_lista_ex,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_sql_agg,d
 OBJ:C:\dati\sultak2025\sultak.pbl,w_ini_db,w
@@ -392,6 +395,7 @@ OBJ:C:\dati\sultak2025\sultak011.pbl,w_createdir,w
 OBJ:C:\dati\sultak2025\sultak011.pbl,w_web_ins_art_immagini,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_scheda_cl_fo,d
 OBJ:C:\dati\sultak2025\sultak006.pbl,d_log_ext,d
+OBJ:C:\dati\sultak2025\sultak010.pbl,d_imp_nita_righe,d
 OBJ:C:\dati\sultak2025\sultak011.pbl,w_invia_mail,w
 OBJ:C:\dati\sultak2025\sultak005.pbl,f_data_inizio_saldi,f
 OBJ:C:\dati\sultak2025\sultak007.pbl,w_vedi_riga_in_partita_gd,w

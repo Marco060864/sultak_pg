@@ -39,6 +39,9 @@ string ls_codeori_committente, ls_indirizzo_committente, ls_cap_committente, ls_
 string ll_id_rap_fisc_cc, ls_rag_sociale_rappr_fisc_cc, ls_nome_rap_fisc_cc, ls_cognome_rap_fisc_cc, ls_id_rap_fisc_cc, ls_rag_sociale_rappr_fisc
 string ls_cognome_ti, ls_nome_ti, ls_cod_fiscale_ti, ls_rag_soc_ti, ls_titolo_ti, ls_codeori_ti, ls_id_ti, ls_sog_emittente
 string ls_tipo_doc, ls_divisa, ls_data, ls_num_fattura, ls_tipo_ritenuta, ls_importo_ritenuta, ls_aliq_ritenuta, ls_caus_pagamento, ls_bollo_virtuale, ls_importo_bollo
+string ls_rif_norm_2027, ls_natura_2027, ls_cod_2027, ls_vecchio_2027, ls_msg_2027 //20261201 testo unico IVA
+integer li_sqlcode_2027
+long ll_id_iva_2027
 string ls_tipo_cassa, ls_alcassa, ls_imp_contr_cassa, ls_imponibile_cassa, ls_aliq_iva[], ls_ritenuta[], ls_natura[], ls_tipo_maggiorazione[], ls_perc_maggiorazione[], ls_importo_maggiorazione[]
 string ls_imp_tot_documento, ls_arrotondamento, ls_causale, ls_art_73, ls_rif_linea_doc, ls_id_doc, ls_data_doc, ls_num_item, ls_cod_commessa, ls_cod_CUP, ls_cod_CIG
 string ls_dati_contratto, ls_dati_convenzione, ls_dati_ricezione, ls_fat_collegate, ls_rif_fase
@@ -220,6 +223,36 @@ for b=1 to li_righe_castelletto
 	end if
 	ls_es_iva_riepilogo[b] =ds_cast_iva.getitemstring(b, "esigibilita")
 	ls_rif_norm_riepilogo[b]=ds_cast_iva.getitemstring(b, "iva_des")
+	//20261201 Testo unico IVA (D.Lgs. 10/2026): per i documenti dal 01/01/2027 il riferimento normativo
+	//viene da dba.iva.iva_des_2027; se manca su un codice con Natura chiede all utente se creare l XML col vecchio
+	if date(ls_data) >= date("2027-01-01") then
+		ll_id_iva_2027 = ds_cast_iva.getitemnumber(b, "cast_iva_iva_id")
+		setnull(ls_rif_norm_2027)
+		select iva_des_2027 into :ls_rif_norm_2027 from dba.iva where iva_id = :ll_id_iva_2027;
+		li_sqlcode_2027 = sqlca.sqlcode
+		if isnull(ls_rif_norm_2027) then ls_rif_norm_2027 = ""
+		ls_rif_norm_2027 = trim(ls_rif_norm_2027)
+		ls_natura_2027 = ds_cast_iva.getitemstring(b, "natura")
+		if isnull(ls_natura_2027) then ls_natura_2027 = ""
+		if ls_rif_norm_2027 > "" then
+			ls_rif_norm_riepilogo[b] = ls_rif_norm_2027
+		elseif trim(ls_natura_2027) > "" then
+			//codice con Natura (non imponibile, esente, escluso, reverse charge) senza il testo nuovo: decide l utente
+			ls_cod_2027 = ds_cast_iva.getitemstring(b, "iva_codice")
+			if isnull(ls_cod_2027) then ls_cod_2027 = ""
+			ls_vecchio_2027 = ls_rif_norm_riepilogo[b]
+			if isnull(ls_vecchio_2027) then ls_vecchio_2027 = ""
+			if li_sqlcode_2027 = -1 then
+				ls_msg_2027 = "Nel database manca la colonna iva_des_2027: va eseguito lo script 26_12 di sql agg sultak."
+			else
+				ls_msg_2027 = "Il codice IVA " + ls_cod_2027 + " (natura " + ls_natura_2027 + ") non ha il riferimento normativo del testo unico IVA (colonna iva_des_2027 vuota)."
+			end if
+			ls_msg_2027 += "~r~n~r~nLa fattura e del " + string(date(ls_data), "dd/mm/yyyy") + ": dal 01/01/2027 il riferimento normativo deve citare il D.Lgs. 10/2026 (testo unico IVA)."
+			ls_msg_2027 += "~r~n~r~nRiferimento che andrebbe nell XML: " + ls_vecchio_2027
+			ls_msg_2027 += "~r~n~r~nSi = crea l XML lo stesso con questo riferimento~r~nNo = non crea l XML (prima va completata la tabella IVA)"
+			if messagebox("Testo unico IVA 2027", ls_msg_2027, Question!, YesNo!, 2) = 2 then return ""
+		end if
+	end if
 	if isnull(ls_rif_norm_riepilogo[b]) or ls_rif_norm_riepilogo[b]<="" then //sultak
 		messagebox("Attenzione!", "Tabella IVA: non è valorizzato il campo 'IVA_DES'! Il valore del campo è il riferimento normativo riportato in fattura.") //sultak
 		return ""
@@ -595,6 +628,12 @@ destroy ds_riga_doc
 destroy ds_ddt_collegati
 //recupero spese e inserisco come righe alla fine della fattura documento
 i=upperbound(ls_num_linea)
+//20261201 se nessuna riga ha un importo (tutte a zero) ls_num_linea e vuoto: prima si bloccava con Array boundary exceeded
+if i < 1 then
+	messagebox("Attenzione!", "La fattura non ha righe con importo: l XML della fattura elettronica non si puo creare.")
+	destroy ds_spese
+	return ""
+end if
 li_num_linea=integer(ls_num_linea[i])
 li_righe_spese=ds_spese.retrieve(al_id_doc)
 
