@@ -1057,8 +1057,6 @@ if messagebox("Attenzione!", ls_mittente+ " invierà la mail e i suoi allegati a
 	//ls_string_invio="mailsend.exe -v "+ls_auth+ " -sub "+ls_oggetto +ls_from_to+ls_allegati2
 	ls_string_invio="mailsend.exe -v "+ls_auth+ " -sub "+ls_oggetto +ls_from_to+ls_allegati2
 					
-	//ls_string_invio='mailsend -v  -ssl -port 465 -smtp smtp.libero.it -auth -user marco.mozzorecchi@libero.it -pass "pippone01" -sub ciao -f marco.mozzorecchi@libero.it'+&
-				//		' -t luca.mozzorecchi@gmail.com -attach c:\dati\conoscenze_acquisite.pdf'
 	run (ls_string_invio)
 	
 //	If lb_Return Then
@@ -1105,13 +1103,15 @@ end type
 event clicked;//20261201 INVIA MAIL con le funzioni di PowerBuilder 2025, non piu mailsend.exe.
 //- porta 465 (SSL implicito, es. smtp.libero.it): DLL .NET SultakMail.dll (MailKit) accanto a sultak.exe,
 //  caricata con DotNetAssembly: lo SMTPClient nativo di PB fa solo STARTTLS ("SSL is not supported");
-//- altre porte (587, 25): SMTPClient nativo, come Nitatron uo_mail.of_new_mailsender.
+//- altre porte (587, 25): SMTPClient nativo, come Nitatron uo_mail.of_new_mailsender;
+//  20261203 se fallisce si riprova con la DLL MailKit (ripiego).
 //Configurazione dalla riga di dati_mail selezionata (MAIL o PEC): smtp, porta, ssl, auth, user_id, password, mittente,
 //nome_mittente. Fattura elettronica (tipo_ae TD..): destinatario = azienda.hub_ae, controllo "gia inviata" su FE_invio,
 //f_salva_invio solo se l invio riesce. Registro invii in dw_3 (d_invio). Niente copie nascoste (la PEC non le accetta).
 string ls_mittente, ls_nome_mittente, ls_server, ls_oggetto, ls_testo, ls_html, ls_destinatario, ls_errore
 string ls_ssl, ls_auth, ls_uid, ls_pwd, ls_cod_riga, ls_indirizzi[], ls_vuoto[], ls_allegati, ls_file, ls_log, ls_esito
 string ls_dest_validi, ls_esito_net, ls_file_log
+string ls_esito_dll, ls_file_log_dll, ls_via   //20261203 ripiego MailKit
 integer li_rc, li_n, i
 long ll_riga_dati, ll_riga_testa, ll_dest_ok, ll_dest_scartati, ll_porta
 datetime ldt_data_ora_invio
@@ -1295,11 +1295,28 @@ else
 	li_rc = lnv_smtp.Send()
 	destroy lnv_smtp
 	ls_esito_net = "codice " + string(li_rc)
+	//20261203 RIPIEGO: se lo SMTPClient di PB fallisce si riprova con la DLL MailKit
+	//(NONE resta in chiaro, altrimenti AUTO = STARTTLS se il server lo offre); log a parte, senza password
+	if li_rc <> 1 then
+		ls_file_log_dll = ""
+		if ls_file_log <> "" then ls_file_log_dll = f_cartella_sultak() + "\log\mailkit_log.txt"
+		if ls_ssl = "NONE" then
+			ls_esito_dll = wf_invia_mailkit(ls_server, ll_porta, "NONE", ls_uid, ls_pwd, ls_mittente, ls_nome_mittente, ls_dest_validi, "", ls_oggetto, ls_testo, ls_html, ls_allegati, ls_file_log_dll)
+		else
+			ls_esito_dll = wf_invia_mailkit(ls_server, ll_porta, "AUTO", ls_uid, ls_pwd, ls_mittente, ls_nome_mittente, ls_dest_validi, "", ls_oggetto, ls_testo, ls_html, ls_allegati, ls_file_log_dll)
+		end if
+		if ls_esito_dll = "OK" then
+			li_rc = 1
+			ls_via = "~r~n(con MailKit: PowerBuilder aveva dato " + ls_esito_net + ")"
+		else
+			ls_esito_net = "PowerBuilder " + ls_esito_net + "; MailKit: " + ls_esito_dll
+		end if
+	end if
 end if
 
 if li_rc = 1 then
 	dw_3.setitem(ll_riga_testa, "invio_ok", "S")
-	ls_esito = "Inviata!"
+	ls_esito = "Inviata!" + ls_via
 	if ll_dest_scartati > 0 then ls_esito += "~r~n(" + string(ll_dest_scartati) + " indirizzi scartati perche' non validi)"
 else
 	dw_3.setitem(ll_riga_testa, "invio_ok", "N")

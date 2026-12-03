@@ -169,6 +169,8 @@ public subroutine wf_allinea_ddt_collegati (long al_riga)
 public function decimal wf_scarica_partite_auto (s_partita_oro astr)
 public subroutine wf_riscarica_riga (long al_row)
 public subroutine wf_riscarica_tutte ()
+public function integer wf_prossimo_numero (long al_guida_id, ref long al_reg_id, ref long al_num_prog, ref string as_numero)
+public function long wf_duplica_documento ()
 end prototypes
 
 public subroutine wf_aggiorna_titolo (long al_riga_corrente);if al_riga_corrente>0 then
@@ -1580,6 +1582,339 @@ for i = 1 to ll_righe
 next
 end subroutine
 
+public function integer wf_prossimo_numero (long al_guida_id, ref long al_reg_id, ref long al_num_prog, ref string as_numero);//20261204 Registro, n. progressivo e n. documento per un documento NUOVO della guida,
+//nell'esercizio di oggi. E' il calcolo che stava nell'itemchanged di guida_id, spostato
+//qui per usarlo anche da wf_duplica_documento.
+//Ritorna  1 = ok
+//         0 = registro della guida non trovato nell'esercizio di oggi (numeri calcolati
+//             lo stesso, come faceva prima l'itemchanged)
+//        -1 = la guida non ha il registro (messaggio gia' dato)
+string ls_guida_reg_id, ls_tipo, ls_des_registro, ls_num_doc
+integer li_num_registro, li_pos
+long ll_num, ll_num_prog
+
+setnull(al_reg_id)
+al_num_prog = 0
+as_numero = ""
+
+ls_guida_reg_id = ""
+select guida_reg_id
+into :ls_guida_reg_id
+from dba.guida
+where guida_id = :al_guida_id;
+if isnull(ls_guida_reg_id) then ls_guida_reg_id = ""
+if not (ls_guida_reg_id > " ") then
+	messagebox("Errore!", "Registro non trovato nella guida!")
+	return -1
+end if
+
+ls_tipo = left(ls_guida_reg_id, 2)
+li_num_registro = integer(right(ls_guida_reg_id, len(ls_guida_reg_id) - 2))
+
+ls_des_registro = ""
+select reg_id, reg_registro
+into :al_reg_id, :ls_des_registro
+from dba.registro, dba.esercizio
+where reg_tipo = :ls_tipo
+and reg_numero = :li_num_registro
+and reg_ese_id = ese_id
+and ese_data_inizio <= today()
+and ese_data_fine >= today();
+
+//suffisso tipo "/A" preso dalle ultime 2 lettere della descrizione del registro
+if isnull(ls_des_registro) then ls_des_registro = ""
+ls_des_registro = right(ls_des_registro, 2)
+if pos(ls_des_registro, "/") <= 0 then ls_des_registro = ""
+
+setnull(ll_num_prog)
+select max(doc_num_prog)
+into :ll_num_prog
+from dba.doc
+where reg_id = :al_reg_id;
+if isnull(ll_num_prog) then ll_num_prog = 0
+
+if right(ls_tipo, 1) <> "A" then
+	ls_num_doc = ""
+	select doc_numero
+	into :ls_num_doc
+	from dba.doc
+	where reg_id = :al_reg_id
+	and doc_num_prog = :ll_num_prog;
+	if isnull(ls_num_doc) or ls_num_doc = "" then ls_num_doc = "0"
+	li_pos = pos(ls_num_doc, "/")
+	if li_pos > 0 then
+		ls_num_doc = left(ls_num_doc, li_pos - 1)
+	end if
+	ll_num = long(ls_num_doc)
+	as_numero = string(ll_num + 1) + ls_des_registro
+else
+	//registri acquisti: il numero e' quello del fornitore, lo scrive l'utente
+	as_numero = ""
+end if
+al_num_prog = ll_num_prog + 1
+
+if isnull(al_reg_id) then return 0
+return 1
+end function
+
+public function long wf_duplica_documento ();//20261204 Duplica il documento a video: testata, righe, spese e DDT collegati, in UNA
+//transazione (o tutto o niente). Il documento nuovo ha la data di oggi e il numero
+//successivo del registro della guida nell'esercizio di oggi.
+//NON si copiano: castelletto IVA e scadenze (li rifa' wf_calcola_totale), scarichi
+//partite oro (si rifanno se la guida e' 'A'), invii FE, allegati, data/ora trasporto.
+//Righe collegate a righe di altri documenti (rdoc_id_riga_madre): l'utente sceglie se
+//tenere il collegamento SOLO come riferimento (no_evasione='S': i trigger non evadono di
+//nuovo la riga madre, script 26_12) o annullarlo. Gli evasi delle copie ripartono da 0.
+//Ritorna il doc_id nuovo, 0 se annullato dall'utente, -1 se errore.
+long ll_id_old, ll_id_new, ll_id_guida, ll_id_reg, ll_num_prog, ll_n_madri, ll_conto
+long ll_old[], ll_new[], ll_vuoto[], ll_righe, i, j
+long ll_id_riga, ll_id_riga_new, ll_id_padre_old, ll_id_padre_new
+string ls_numero, ls_err, ls_ges_partite, ls_tieni, ls_prefisso, ls_num_old
+integer li_ret
+date ldt_oggi, ldt_data_old
+
+DECLARE cur_dup_righe CURSOR FOR
+	SELECT rdoc_id
+	FROM dba.rdoc
+	WHERE rdoc_doc_id = :ll_id_old
+	ORDER BY rdoc_numero, rdoc_id;
+
+if tab_1.tabpage_1.dw_1.rowcount() < 1 then return 0
+ll_id_old = tab_1.tabpage_1.dw_1.getitemnumber(1, "doc_id")
+if isnull(ll_id_old) or ll_id_old <= 0 then
+	messagebox("Attenzione!", "Salvare il documento prima di duplicarlo.")
+	return 0
+end if
+
+//--- 1) prima si salva quello che c'e' a video: si copia dal database
+tab_1.tabpage_2.dw_5.accepttext()
+tab_1.tabpage_2.dw_2.accepttext()
+tab_1.tabpage_1.dw_1.accepttext()
+tab_1.tabpage_1.dw_4.accepttext()
+if tab_1.tabpage_1.dw_1.modifiedcount() > 0 then
+	if tab_1.tabpage_1.dw_1.trigger event ue_update() <> 1 then return -1
+end if
+if tab_1.tabpage_2.dw_2.modifiedcount() + tab_1.tabpage_2.dw_2.deletedcount() > 0 then
+	if tab_1.tabpage_2.dw_2.trigger event ue_update() <> 1 then return -1
+end if
+if tab_1.tabpage_1.dw_4.modifiedcount() + tab_1.tabpage_1.dw_4.deletedcount() > 0 then
+	if tab_1.tabpage_1.dw_4.trigger event ue_update() <> 1 then return -1
+end if
+
+ls_num_old = tab_1.tabpage_1.dw_1.getitemstring(1, "doc_numero")
+if isnull(ls_num_old) then ls_num_old = ""
+ldt_data_old = tab_1.tabpage_1.dw_1.getitemdate(1, "doc_data")
+
+//--- 2) conferma e collegamenti
+if messagebox("Duplica documento", "Duplicare il documento n. " + ls_num_old + " del " + &
+		string(ldt_data_old, "dd/mm/yyyy") + "?~r~n~r~n" + &
+		"Il nuovo documento avra' la data di oggi e il numero successivo del registro.", &
+		question!, yesno!, 2) <> 1 then return 0
+
+ll_n_madri = 0
+select count(*)
+into :ll_n_madri
+from dba.rdoc
+where rdoc_doc_id = :ll_id_old
+and rdoc_id_riga_madre > 0;
+if isnull(ll_n_madri) then ll_n_madri = 0
+
+ls_tieni = "N"
+if ll_n_madri > 0 then
+	li_ret = messagebox("Duplica documento - collegamenti", &
+		string(ll_n_madri) + " righe sono collegate a righe di altri documenti (es. i DDT da cui deriva la fattura).~r~n~r~n" + &
+		"SI = mantieni i collegamenti come riferimento (servono ad es. all'XML della fattura elettronica).~r~n" + &
+		"       Le righe di origine NON vengono evase una seconda volta.~r~n~r~n" + &
+		"NO = annulla i collegamenti. Restano i riferimenti scritti (n. bollettina, data e riga del doc. di riferimento).", &
+		question!, yesnocancel!, 1)
+	if li_ret = 3 then return 0
+	if li_ret = 1 then ls_tieni = "S"
+end if
+
+//--- 3) numero del documento nuovo
+ldt_oggi = today()
+ll_id_guida = tab_1.tabpage_1.dw_1.getitemnumber(1, "guida_id")
+li_ret = wf_prossimo_numero(ll_id_guida, ll_id_reg, ll_num_prog, ls_numero)
+if li_ret < 0 then return -1
+if li_ret = 0 then
+	messagebox("Attenzione!", "Il registro della guida non esiste nell'esercizio di oggi: duplica annullata.")
+	return -1
+end if
+
+//--- 4) testata
+insert into dba.doc (doc_num_prog, doc_data_prog, doc_numero, doc_data, doc_conto_id, reg_id,
+	doc_a_mezzo, caus_trasporto_id, trasp_id, val_id, guida_id, dest_id, conto_id_vettore,
+	doc_sconto_imp, doc_sconto_perc, asp_beni_id, doc_colli, paga_id, banca_id, nota,
+	peso_netto, peso_lordo, data_ora_trasporto, chius_forzata, acconto, cambio,
+	iva_sconto_importo, id_unita_misura_peso, allegati_ae)
+select :ll_num_prog, :ldt_oggi, :ls_numero, :ldt_oggi, doc_conto_id, :ll_id_reg,
+	doc_a_mezzo, caus_trasporto_id, trasp_id, val_id, guida_id, dest_id, conto_id_vettore,
+	doc_sconto_imp, doc_sconto_perc, asp_beni_id, doc_colli, paga_id, banca_id, nota,
+	peso_netto, peso_lordo, NULL, 'N', acconto, cambio,
+	iva_sconto_importo, id_unita_misura_peso, NULL
+from dba.doc
+where doc_id = :ll_id_old;
+if sqlca.sqlcode <> 0 then
+	ls_err = sqlca.sqlerrtext
+	goto errore
+end if
+
+setnull(ll_id_new)
+select @@identity into :ll_id_new from dummy;
+if sqlca.sqlcode <> 0 or isnull(ll_id_new) or ll_id_new <= 0 then
+	ls_err = "Identificativo del nuovo documento non ricevuto. " + sqlca.sqlerrtext
+	goto errore
+end if
+
+//--- 5) righe: prima tutti gli id, poi una insert per riga per tenere vecchio -> nuovo
+ll_old = ll_vuoto
+ll_new = ll_vuoto
+ll_righe = 0
+OPEN cur_dup_righe;
+if sqlca.sqlcode <> 0 then
+	ls_err = sqlca.sqlerrtext
+	goto errore
+end if
+do while true
+	FETCH cur_dup_righe INTO :ll_id_riga;
+	if sqlca.sqlcode <> 0 then exit
+	ll_righe ++
+	ll_old[ll_righe] = ll_id_riga
+	ll_new[ll_righe] = 0
+loop
+if sqlca.sqlcode < 0 then
+	ls_err = sqlca.sqlerrtext
+	CLOSE cur_dup_righe;
+	goto errore
+end if
+CLOSE cur_dup_righe;
+
+for i = 1 to ll_righe
+	ll_id_riga = ll_old[i]
+	insert into dba.rdoc (rdoc_doc_id, rdoc_numero, rdoc_art_id, tit_id, lega_id, rdoc_peso, rdoc_qta,
+		um_id, rdoc_pr_man, rdoc_quotazione, rdoc_pr_gr_complessivo, rdoc_pr_pezzo, rdoc_misura,
+		mag_id, causale_id, rdoc_calo, iva_id, rdoc_descrizione, rdoc_non_prezioso,
+		rdoc_sconto_imp, rdoc_sconto_perc, rdoc_qta_evasa, rdoc_peso_evaso, rdoc_id_riga_madre,
+		finoecalo, stampa, finoecalo_evaso, id_riga_articolo_padre, chius_forzata,
+		ata_id_attr_articolo, vali_id, id_taglia, id_colore, partita_oro, tara,
+		num_bollettina, data_doc_rif, num_doc_rif, num_riga_doc_rif, id_sdi_doc_rif,
+		n_lacci, n_fili, no_evasione)
+	select :ll_id_new, rdoc_numero, rdoc_art_id, tit_id, lega_id, rdoc_peso, rdoc_qta,
+		um_id, rdoc_pr_man, rdoc_quotazione, rdoc_pr_gr_complessivo, rdoc_pr_pezzo, rdoc_misura,
+		mag_id, causale_id, rdoc_calo, iva_id, rdoc_descrizione, rdoc_non_prezioso,
+		rdoc_sconto_imp, rdoc_sconto_perc, 0, 0,
+		CASE WHEN :ls_tieni = 'S' THEN rdoc_id_riga_madre ELSE NULL END,
+		finoecalo, stampa, 0, NULL, 'N',
+		ata_id_attr_articolo, vali_id, id_taglia, id_colore, partita_oro, tara,
+		num_bollettina, data_doc_rif, num_doc_rif, num_riga_doc_rif, id_sdi_doc_rif,
+		n_lacci, n_fili,
+		CASE WHEN :ls_tieni = 'S' AND rdoc_id_riga_madre > 0 THEN 'S' ELSE NULL END
+	from dba.rdoc
+	where rdoc_id = :ll_id_riga;
+	if sqlca.sqlcode <> 0 then
+		ls_err = "Riga " + string(i) + ": " + sqlca.sqlerrtext
+		goto errore
+	end if
+	setnull(ll_id_riga_new)
+	select @@identity into :ll_id_riga_new from dummy;
+	if sqlca.sqlcode <> 0 or isnull(ll_id_riga_new) or ll_id_riga_new <= 0 then
+		ls_err = "Identificativo della riga " + string(i) + " non ricevuto. " + sqlca.sqlerrtext
+		goto errore
+	end if
+	ll_new[i] = ll_id_riga_new
+
+	//DDT collegati della riga (tabella ddt_collegati, dw_10)
+	insert into dba.ddt_collegati (id_rdoc, num_ddt, data_ddt)
+	select :ll_id_riga_new, num_ddt, data_ddt
+	from dba.ddt_collegati
+	where id_rdoc = :ll_id_riga;
+	if sqlca.sqlcode < 0 then
+		ls_err = "DDT collegati della riga " + string(i) + ": " + sqlca.sqlerrtext
+		goto errore
+	end if
+next
+
+//righe esplose da distinta: il padre va ripuntato sulla riga nuova
+for i = 1 to ll_righe
+	ll_id_riga = ll_old[i]
+	setnull(ll_id_padre_old)
+	select id_riga_articolo_padre
+	into :ll_id_padre_old
+	from dba.rdoc
+	where rdoc_id = :ll_id_riga;
+	if ll_id_padre_old > 0 then
+		setnull(ll_id_padre_new)
+		for j = 1 to ll_righe
+			if ll_old[j] = ll_id_padre_old then
+				ll_id_padre_new = ll_new[j]
+				exit
+			end if
+		next
+		if not isnull(ll_id_padre_new) then
+			ll_id_riga_new = ll_new[i]
+			update dba.rdoc
+			set id_riga_articolo_padre = :ll_id_padre_new
+			where rdoc_id = :ll_id_riga_new;
+			if sqlca.sqlcode < 0 then
+				ls_err = "Riga " + string(i) + " (distinta): " + sqlca.sqlerrtext
+				goto errore
+			end if
+		end if
+	end if
+next
+
+//--- 6) spese
+insert into dba.sp_doc (spesa_id, iva_id, sp_doc_importo, sp_doc_percentuale, doc_id)
+select spesa_id, iva_id, sp_doc_importo, sp_doc_percentuale, :ll_id_new
+from dba.sp_doc
+where doc_id = :ll_id_old;
+if sqlca.sqlcode < 0 then
+	ls_err = "Spese: " + sqlca.sqlerrtext
+	goto errore
+end if
+
+commit;
+if sqlca.sqlcode <> 0 then
+	ls_err = sqlca.sqlerrtext
+	goto errore
+end if
+
+//--- 7) apro il documento nuovo (come fa Ricerca) e ricalcolo castelletto e scadenze
+tab_1.tabpage_2.cbx_in_derivazione.checked = false
+if tab_1.tabpage_1.dw_1.retrieve(ll_id_new) > 0 then
+	ls_prefisso = ""
+	select pref_conto into :ls_prefisso from dba.guida where guida_id = :ll_id_guida;
+	wf_filtra_intestatari(ls_prefisso)
+	tab_1.tabpage_1.dw_1.trigger event rowfocuschanged(1)
+	ll_conto = tab_1.tabpage_1.dw_1.getitemnumber(1, "doc_conto_id")
+	wf_carica_destinazioni(ll_conto)
+	wf_carica_banca(ll_conto)
+	wf_calcola_totale()
+
+	//partite oro: con guida 'A' si scaricano subito con data e cliente del documento nuovo
+	setnull(ls_ges_partite)
+	select ges_partite into :ls_ges_partite from dba.guida where guida_id = :ll_id_guida;
+	if isnull(ls_ges_partite) then ls_ges_partite = "N"
+	ls_ges_partite = upper(trim(ls_ges_partite))
+	if ls_ges_partite = "A" then
+		wf_riscarica_tutte()
+	elseif ls_ges_partite = "P" then
+		messagebox("Attenzione!", "Le partite oro del nuovo documento NON sono scaricate:~r~n" + &
+			"per scaricarle riscrivere il peso delle righe.")
+	end if
+end if
+
+messagebox("Duplica documento", "Creato il documento n. " + ls_numero + " del " + string(ldt_oggi, "dd/mm/yyyy") + ".~r~n" + &
+	"Controllare aliquote IVA, pagamento e acconto prima di stamparlo.")
+return ll_id_new
+
+errore:
+rollback;
+if isnull(ls_err) then ls_err = ""
+messagebox("Errore!", "Duplica non riuscita, nessun documento creato:~r~n" + ls_err)
+return -1
+end function
+
 on w_doc_ff.create
 int iCurrent
 call super::create
@@ -1869,6 +2204,7 @@ end if
 end event
 
 type cb_duplica from uo_commandbutton within w_doc_ff
+string tag = "Sulle righe duplica la riga selezionata; sulla testata duplica l'intero documento."
 integer x = 1979
 integer y = 20
 integer width = 206
@@ -1915,36 +2251,11 @@ if idw_corrente=tab_1.tabpage_2.dw_2 then
 	end if
 	
 	return ll_riga+1
-elseif  idw_corrente=tab_1.tabpage_1.dw_1 then
-//	tab_1.tabpage_1.dw_1.setitem(1, "doc_id", ll_null)  //20240221 Non funge qundi commento appena posso lo metto a posto
-//	ll_id_reg=tab_1.tabpage_1.dw_1.GETITEMNUMBER(1, "REG_id")
-//	select max(doc_num_prog)
-//	into :ll_num_prog
-//	from dba.doc
-//	where reg_id = :ll_id_reg;
-//	ll_num_prog++
-//	tab_1.tabpage_1.dw_1.setitem(1, "doc_num_prog", ll_num_prog)
-//	tab_1.tabpage_1.dw_1.setitem(1, "doc_numero", string(ll_num_prog))
-//	li_ret=tab_1.tabpage_1.dw_1.setitemstatus(1,0, primary!, newmodified!)
-////	//memorizzo le spese se ci sono
-////	if tab_1.tabpage_1.dw_4.rowcount()>0 then
-////		dw_spese=create datastore
-////		dw_spese.object=tab_1.tabpage_1.dw_4.object
-////		dw_spese.settransobject(sqlca)
-////		tab_1.tabpage_1.dw_4.rowcopy(
-////	//fine spese
-//	
-//	li_ret=tab_1.tabpage_1.dw_1.trigger event ue_update()
-//	ll_id_doc=tab_1.tabpage_1.dw_1.GETITEMNUMBER(1, "doc_id")
-//	
-//	if li_ret=1 and ll_id_doc>0 then
-//		
-//		for i= 1 to tab_1.tabpage_2.dw_2.rowcount()
-//			 tab_1.tabpage_2.dw_2.setitem(i, "rdoc_doc_id", ll_id_doc)
-//			 li_ret=tab_1.tabpage_2.dw_2.setitemstatus(i,0, primary!, newmodified!)
-//		next
-//		li_ret=tab_1.tabpage_2.dw_2.trigger event ue_update()
-	//end if
+else
+	//20261204 testata (o spese/castelletto/scadenze): duplica l'intero documento.
+	//Il vecchio tentativo del 20240221 (doc_id a null e NewModified! sulle dw a video) non
+	//funzionava ed e' stato tolto: ora si copia sul database in una transazione.
+	return wf_duplica_documento()
 end if
 
 end event
@@ -2739,69 +3050,13 @@ choose case string(dwo.name)
 			where guida_id= :ll_guida_id;
 			
 			wf_filtra_intestatari(ls_prefisso)
-			
-			if ls_guida_reg_id > " " then
-				
-				ls_tipo=left(ls_guida_reg_id, 2)
-				ll_num_registro=integer(right(ls_guida_reg_id, len(ls_guida_reg_id) - 2))
-							
-				select reg_id, reg_registro
-				into :ll_id_reg, :ls_des_registro
-				from dba.registro, dba.esercizio
-				where reg_tipo= :ls_tipo
-				and reg_numero=:ll_num_registro
-				and reg_ese_id = ese_id
-				and ese_data_inizio<=today()
-				and ese_data_fine>=today();
-				
-				ls_des_registro=right(ls_des_registro, 2)
-				if pos(ls_des_registro, "/")<=0 then
-					ls_des_registro=""
-				end if
+
+			//20261204 registro e numeri da wf_prossimo_numero (stesso calcolo di prima,
+			//usato anche dalla duplica del documento). -1 = guida senza registro, messaggio gia' dato
+			if wf_prossimo_numero(ll_guida_id, ll_id_reg, ll_num_prog, ls_num_doc) >= 0 then
 				setitem (row, "reg_id", ll_id_reg)
-				
-				select max(doc_num_prog)
-				into :ll_num_prog
-				from dba.doc
-				where reg_id = :ll_id_reg;
-				if isnull(ll_num_prog) then ll_num_prog=0
-				if right(ls_tipo, 1) <> "A" then
-				
-					select doc_numero
-					into :ls_num_doc
-					from dba.doc
-					where reg_id = :ll_id_reg
-					and doc_num_prog=:ll_num_prog;
-					if isnull(ls_num_doc) or ls_num_doc="" then ls_num_doc="0"
-					
-					//controllo se non è numerico il num_doc (da fare)
-					li_pos=pos(ls_num_doc, "/")
-					if li_pos>0 then
-						ls_num_doc=left(ls_num_doc, li_pos - 1)
-					end if
-										
-					ll_num=long(ls_num_doc)
-				elseif right(ls_tipo, 1) <> "V" then
-				
-				end if 
-			
-				if ll_num_prog >= 0 then
-					setitem (row, "doc_num_prog", ll_num_prog+1)
-					if right(ls_tipo, 1) <> "A" then
-						setitem (row, "doc_numero", string(ll_num + 1)+ls_des_registro)
-					else
-						setitem (row, "doc_numero", "")	
-					end if
-//				else
-//					setitem (row, "doc_num_prog", 1)
-//					if right(ls_tipo, 1) <> "A" then
-//						setitem (row, "doc_numero",  string(1))
-//					else
-//						setitem (row, "doc_numero", "")	
-//					end if
-				end if
-			else
-				messagebox("Errore!", "Registro non trovato nella guida!")
+				setitem (row, "doc_num_prog", ll_num_prog)
+				setitem (row, "doc_numero", ls_num_doc)
 			end if
 			ld_data_prog = getitemdate(row, "doc_data_prog")
 			ld_data_doc =	getitemdate(row, "doc_data")
