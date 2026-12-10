@@ -18,7 +18,8 @@ pbdom_bldr = Create PBDOM_Builder
 //date ldt_data
 
 decimal{2} ldc_imp, ldc_iva, ldc_aliq, ldc_detraibile, ldc_capitale_sociale, ldc_imp_tot_documento,  ldc_orafo_titolo, ldc_spese_bollo, ldc_spese_accessorie
-decimal{2}	ldc_fino_calo[], ldc_qta_beni[],   ldc_prezzo_globale[], ldc_prezzo_totale[], 	ldc_imp_metallo[], ldc_imp_tot_iva[], ldc_imp_riepilogo[], ldc_sconto_perc,  ldc_sconto_imp
+decimal{2}	ldc_fino_calo[], ldc_qta_beni[],   ldc_prezzo_globale[], ldc_imp_tot_iva[], ldc_imp_riepilogo[], ldc_sconto_perc,  ldc_sconto_imp
+decimal{3} ldc_prezzo_totale[], ldc_imp_metallo[] //20261210 riga arrotondata a 3 decimali come il castelletto (d_rdoc_sh01_tb)
 decimal{6} ldc_quotazione[],  ldc_prezzo_unitario[], ldc_aliq_cassa, ldc_imp_cassa, ldc_sp_bollo
 blob lblb_UTF8
 string Xml_str, strFileName, strXML
@@ -517,29 +518,29 @@ for i= 1 to li_righe
 	// ls_tipo_maggiorazione_riga[a]  ls_perc_maggiorazione_riga[a]  ls_imp_maggiorazione_riga[a]  
 		//recupero la quotazione, se c'è la moltiplico per il fino+calo
 		//20241007 recupero il totale della riga (ldc_prezzo_totale)  
-		ldc_prezzo_totale[h]= ldc_qta_beni[h]*ldc_prezzo_unitario[h]
+		//20261210 riga a 3 decimali, manifattura e metallo arrotondati ognuno per conto suo
+		//come c_imp_man/c_imp_pz e c_imp_metallo di d_rdoc_sh01_tb: si arrotonda a 2 solo
+		//il totale per aliquota (cast_iva), cosi' il portale AdE che rifa' q.ta x prezzo torna
+		ldc_prezzo_totale[h]= round(ldc_qta_beni[h]*ldc_prezzo_unitario[h], 3)
 		ldc_quotazione[h]=ds_riga_doc.getitemdecimal(i, "quotazione")
 		if ldc_quotazione[h]>0 then
 			ldc_fino_calo[h]=ds_riga_doc.getitemdecimal(i, "c_fino_calo")
 			if ldc_fino_calo[h]> 0 then
-				ldc_imp_metallo[h]=ldc_fino_calo[h]* ldc_quotazione[h]
+				ldc_imp_metallo[h]=round(ldc_fino_calo[h]* ldc_quotazione[h], 3)
 				ldc_prezzo_totale[h]+=ldc_imp_metallo[h]
-				ldc_prezzo_totale[h]=round( truncate( ldc_prezzo_totale[h], 3), 2) //arrotondo troncato al 3 e arrotondato al 2
 				ldc_prezzo_unitario[h]=ldc_prezzo_totale[h]/ldc_qta_beni[h]	
 				//inserisco la nota
 				if isnull(ls_tipo_dato[h]) or ls_tipo_dato[h]="" then
 					ls_tipo_dato[h]='Nota'
 				end if
 				ls_rif_testo[h]+="-Imp. metallo: "
-				ls_rif_testo[h]+= f_cambia_virgola_in_punto(string(ldc_imp_metallo[h], "#0.00"))
+				ls_rif_testo[h]+= f_cambia_virgola_in_punto(string(ldc_imp_metallo[h], "#0.00#"))
 				ls_rif_data[h]=""
 				ls_rif_numero[h]=""
 			else
 				messagebox("Attenzione!", "Esiste una quotazione del metallo senza che vi sia il peso dello stesso metallo espresso in grammi!")
 				return ""
 			end if
-		else
-			ldc_prezzo_totale[h]=round( truncate( ldc_prezzo_totale[h], 3), 2)		//arrotondo troncato al 3 e arrotondato al 2
 		end if
 		if isnull(ls_tipo_dato[h]) or ls_tipo_dato[h]="" then
 			ls_tipo_dato[h]=""
@@ -554,7 +555,7 @@ for i= 1 to li_righe
 		//fine altri dati gestionali
 	//altri dati gestionali: inserisco l'eventuale importo del metallo
 		//ldc_prezzo_totale[h]=
-		ls_prezzo_totale[h] =f_cambia_virgola_in_punto(string(ldc_prezzo_totale[h], "#0.00"))
+		ls_prezzo_totale[h] =f_cambia_virgola_in_punto(string(ldc_prezzo_totale[h], "#0.00#")) //20261210 fino a 3 decimali (0.575)
 		
 		//ls_prezzo_unitario[h]=string(ds_riga_doc.getitemdecimal(i, "pr_man"), "#0.00") //f_cambia_virgola_in_punto(string(ds_riga_doc.getitemdecimal(i, "pr_man"), "#0.00"))
 		//ora metto il punto al posto della virgola
