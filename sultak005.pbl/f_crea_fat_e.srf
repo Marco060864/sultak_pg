@@ -1328,6 +1328,9 @@ li_FileNum = FileOpen(ls_file_ok, streamMode!, Write!, LockWrite!, Replace!, Enc
 
 li_test=FileWriteEx(li_FileNum, lblb_UTF8)
 fileclose(li_FileNum)
+//20261215 controllo del file prima dell invio: schema ufficiale e conti dello SdI (f_controlla_fat_e).
+//Prima della riga in fe_invio: con errori chiede se proseguire; con No il file resta su disco ma non si registra e non si prepara la mail.
+if f_controlla_fat_e(ls_file_ok, al_id_doc, true) = 0 then return ""
 //aggiorno tabella invii
 ldt_data_ora=datetime(today(), now())
 insert into dba.fe_invio (id_invio_fe, data_ora_invio, id_documento, num_prog_invio)

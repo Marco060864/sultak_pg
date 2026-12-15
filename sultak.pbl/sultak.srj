@@ -1,4 +1,4 @@
-﻿EXE:sultak.exe,..\..\sultak\sultak.pbr,0,1,1,0,C:\Program Files (x86)\Appeon\Common\PowerBuilder\Runtime 25.1.0.6464
+﻿EXE:sultak.exe,..\..\sultak\sultak.pbr,0,0,1,0,C:\Program Files (x86)\Appeon\Common\PowerBuilder\Runtime 25.1.0.6464
 EXT:0
 CMP:0,0,0,2,0,0,1
 COM:FREE CLOSED SOURCE
@@ -166,6 +166,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,d_sql_agg,d
 OBJ:C:\dati\sultak2025\sultak.pbl,w_ini_db,w
 OBJ:C:\dati\sultak2025\sultak030.pbl,w_libro_giornale_st,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_ana_conto_dest_ff,w
+OBJ:C:\dati\sultak2025\sultak005.pbl,f_vedi_fattura_fe,f
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_scheda_magazzino,d
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_punti_presentante,d
 OBJ:C:\dati\sultak2025\sultak022.pbl,d_catalogo_gd,d
@@ -304,6 +305,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_deriva_cx,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,w_art_rpt,w
 OBJ:C:\dati\sultak2025\sultak040.pbl,w_lega_conto_a_presentante_gd,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_mm_art_sog_gd,w
+OBJ:C:\dati\sultak2025\sultak005.pbl,f_controlla_fat_e,f
 OBJ:C:\dati\sultak2025\sultak099.pbl,w_punti_presentante_st,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_scegli_conto,d
 OBJ:C:\dati\sultak2025\sultak007.pbl,w_distinta_banca,w
@@ -372,6 +374,7 @@ OBJ:C:\dati\sultak2025\sultak999.pbl,w_tip,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_spesa_ff,w
 OBJ:C:\dati\sultak2025\sultak999.pbl,w_new_ricerca_sw,w
 OBJ:C:\dati\sultak2025\sultak003.pbl,d_elenco_soggetti_localita,d
+OBJ:C:\dati\sultak2025\sultak005.pbl,n_controlla_fat_e,u
 OBJ:C:\dati\sultak2025\sultak099.pbl,w_partite_st,w
 OBJ:C:\dati\sultak2025\sultak022.pbl,d_scegli_stampa,d
 OBJ:C:\dati\sultak2025\sultak003.pbl,d_agenda,d

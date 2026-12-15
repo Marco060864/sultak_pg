@@ -35,10 +35,14 @@ type cb_mailsend from commandbutton within w_invia_mail_new
 end type
 type cb_2 from commandbutton within w_invia_mail_new
 end type
+type pb_1 from picturebutton within w_invia_mail_new
+end type
+type pb_2 from picturebutton within w_invia_mail_new
+end type
 end forward
 
 global type w_invia_mail_new from w_pop
-integer width = 3287
+integer width = 3291
 integer height = 1828
 boolean resizable = false
 windowtype windowtype = response!
@@ -59,6 +63,8 @@ rb_solo_pec rb_solo_pec
 rb_entrambe rb_entrambe
 cb_mailsend cb_mailsend
 cb_2 cb_2
+pb_1 pb_1
+pb_2 pb_2
 end type
 global w_invia_mail_new w_invia_mail_new
 
@@ -79,6 +85,7 @@ public function string of_getreg (string as_entry, string as_default)
 public function boolean wf_mail_valida (string as_mail)
 public function integer wf_dividi (string as_testo, string as_sep, ref string as_parti[])
 public function string wf_invia_mailkit (string as_host, long al_porta, string as_sicurezza, string as_utente, string as_password, string as_mittente, string as_nome_mittente, string as_destinatari, string as_cc, string as_oggetto, string as_testo, string as_html, string as_allegati, string as_file_log)
+public function string wf_xml_allegato ()
 end prototypes
 
 public function string of_replace_all (string as_oldstring, string as_findstr, string as_replace);String ls_newstring
@@ -193,6 +200,23 @@ destroy lnv_ass
 return ls_esito
 end function
 
+public function string wf_xml_allegato ();//20261215 file XML della fattura fra gli allegati: quello selezionato se e' .xml/.p7m,
+//se no il primo .xml/.p7m della lista. Vuoto = nessuno.
+integer i, li_sel
+string ls_f
+
+li_sel = lb_attachments.SelectedIndex()
+if li_sel > 0 then
+	ls_f = lb_attachments.Text(li_sel)
+	if lower(right(ls_f, 4)) = ".xml" or lower(right(ls_f, 4)) = ".p7m" then return ls_f
+end if
+for i = 1 to lb_attachments.TotalItems()
+	ls_f = lb_attachments.Text(i)
+	if lower(right(ls_f, 4)) = ".xml" or lower(right(ls_f, 4)) = ".p7m" then return ls_f
+next
+return ""
+end function
+
 on w_invia_mail_new.create
 int iCurrent
 call super::create
@@ -213,6 +237,8 @@ this.rb_solo_pec=create rb_solo_pec
 this.rb_entrambe=create rb_entrambe
 this.cb_mailsend=create cb_mailsend
 this.cb_2=create cb_2
+this.pb_1=create pb_1
+this.pb_2=create pb_2
 iCurrent=UpperBound(this.Control)
 this.Control[iCurrent+1]=this.cb_1
 this.Control[iCurrent+2]=this.dw_2
@@ -231,6 +257,8 @@ this.Control[iCurrent+14]=this.rb_solo_pec
 this.Control[iCurrent+15]=this.rb_entrambe
 this.Control[iCurrent+16]=this.cb_mailsend
 this.Control[iCurrent+17]=this.cb_2
+this.Control[iCurrent+18]=this.pb_1
+this.Control[iCurrent+19]=this.pb_2
 end on
 
 on w_invia_mail_new.destroy
@@ -252,6 +280,8 @@ destroy(this.rb_solo_pec)
 destroy(this.rb_entrambe)
 destroy(this.cb_mailsend)
 destroy(this.cb_2)
+destroy(this.pb_1)
+destroy(this.pb_2)
 end on
 
 event open;call super::open;s_e_mail ls_mail
@@ -648,7 +678,7 @@ ll_riga=dw_2.trigger event ue_insert(0)
 end event
 
 type cb_salva from commandbutton within w_invia_mail_new
-integer x = 617
+integer x = 539
 integer y = 1592
 integer width = 411
 integer height = 108
@@ -668,7 +698,7 @@ dw_2.trigger event ue_update()
 end event
 
 type cb_cancella from commandbutton within w_invia_mail_new
-integer x = 1189
+integer x = 983
 integer y = 1592
 integer width = 411
 integer height = 108
@@ -1343,5 +1373,68 @@ else
 	end if
 	MessageBox("Invio", ls_errore, StopSign!)
 end if
+end event
+
+type pb_1 from picturebutton within w_invia_mail_new
+integer x = 1422
+integer y = 1592
+integer width = 411
+integer height = 108
+integer taborder = 190
+boolean bringtotop = true
+integer textsize = -10
+integer weight = 400
+fontcharset fontcharset = ansi!
+fontpitch fontpitch = variable!
+fontfamily fontfamily = swiss!
+string facename = "Arial"
+string text = "Controlla XML"
+boolean originalsize = true
+long backcolor = 65535
+end type
+
+event clicked;//20261215 controlla il file XML della fattura allegata (schema ufficiale e conti dello SdI) prima dell invio.
+//Senza XML fra gli allegati lo si sceglie da C:\sultak\fat_elettronica.
+string ls_path, ls_file
+integer li_ret
+long ll_id
+
+ls_path = wf_xml_allegato()
+ll_id = il_id_doc
+if isnull(ll_id) then ll_id = 0
+if ls_path = "" then
+	ll_id = 0
+	ls_path = "C:\sultak\fat_elettronica\"
+	li_ret = GetFileOpenName("Fattura elettronica da controllare", ls_path, ls_file, "xml", "File XML (*.xml),*.xml,Tutti i file (*.*),*.*", "C:\sultak\fat_elettronica")
+	if li_ret <> 1 then return
+end if
+if lower(right(ls_path, 4)) = ".p7m" then
+	messagebox("Controlla XML", "Il file firmato (.p7m) non si controlla: controllare l'XML prima della firma.", Information!)
+	return
+end if
+SetPointer(HourGlass!)
+f_controlla_fat_e(ls_path, ll_id, false)
+end event
+
+type pb_2 from picturebutton within w_invia_mail_new
+integer x = 1851
+integer y = 1592
+integer width = 411
+integer height = 108
+integer taborder = 70
+boolean bringtotop = true
+integer textsize = -10
+integer weight = 400
+fontcharset fontcharset = ansi!
+fontpitch fontpitch = variable!
+fontfamily fontfamily = swiss!
+string facename = "Arial"
+string text = "Vedi XML"
+boolean originalsize = true
+long backcolor = 65535
+end type
+
+event clicked;//20261215 apre nel visualizzatore la fattura allegata (se non c'e' la si sceglie: f_vedi_fattura_fe)
+f_vedi_fattura_fe(wf_xml_allegato())
 end event
 

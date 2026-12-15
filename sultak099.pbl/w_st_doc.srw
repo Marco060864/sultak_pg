@@ -19,6 +19,10 @@ type cbx_ordina from checkbox within w_st_doc
 end type
 type cbx_nita from checkbox within w_st_doc
 end type
+type cb_vedi_fattura from commandbutton within w_st_doc
+end type
+type cb_controlla_xml from commandbutton within w_st_doc
+end type
 end forward
 
 global type w_st_doc from w_stampa
@@ -37,6 +41,8 @@ pb_2 pb_2
 cbx_importo cbx_importo
 cbx_ordina cbx_ordina
 cbx_nita cbx_nita
+cb_vedi_fattura cb_vedi_fattura
+cb_controlla_xml cb_controlla_xml
 end type
 global w_st_doc w_st_doc
 
@@ -143,6 +149,8 @@ this.pb_2=create pb_2
 this.cbx_importo=create cbx_importo
 this.cbx_ordina=create cbx_ordina
 this.cbx_nita=create cbx_nita
+this.cb_vedi_fattura=create cb_vedi_fattura
+this.cb_controlla_xml=create cb_controlla_xml
 iCurrent=UpperBound(this.Control)
 this.Control[iCurrent+1]=this.cb_mail
 this.Control[iCurrent+2]=this.cbx_prezzo_ddt
@@ -153,6 +161,8 @@ this.Control[iCurrent+6]=this.pb_2
 this.Control[iCurrent+7]=this.cbx_importo
 this.Control[iCurrent+8]=this.cbx_ordina
 this.Control[iCurrent+9]=this.cbx_nita
+this.Control[iCurrent+10]=this.cb_vedi_fattura
+this.Control[iCurrent+11]=this.cb_controlla_xml
 end on
 
 on w_st_doc.destroy
@@ -166,6 +176,8 @@ destroy(this.pb_2)
 destroy(this.cbx_importo)
 destroy(this.cbx_ordina)
 destroy(this.cbx_nita)
+destroy(this.cb_vedi_fattura)
+destroy(this.cb_controlla_xml)
 end on
 
 event open;call super::open;long ll_id_sog_com, ll_id_reg,ll_id_iva, ll_conto_id
@@ -429,18 +441,23 @@ end event
 type pb_1 from w_stampa`pb_1 within w_st_doc
 integer x = 3319
 integer y = 12
+integer textsize = -8
 integer weight = 700
+string facename = "Segoe UI"
 end type
 
 type cb_preview from w_stampa`cb_preview within w_st_doc
 boolean visible = false
 integer x = 3497
 integer y = 12
+integer weight = 700
+string facename = "Segoe UI"
 end type
 
 type dw_1 from w_stampa`dw_1 within w_st_doc
-integer y = 192
+integer y = 240
 integer width = 3867
+integer height = 1428
 end type
 
 event dw_1::rbuttondown;call super::rbuttondown;string ls_path_stampe, dwsyntax, ls_azienda
@@ -511,11 +528,15 @@ end event
 type pb_salva_su_file from w_stampa`pb_salva_su_file within w_st_doc
 integer x = 2958
 integer y = 12
+integer weight = 700
+string facename = "Segoe UI"
 end type
 
 type pb_stampa from w_stampa`pb_stampa within w_st_doc
 integer x = 3131
 integer y = 12
+integer weight = 700
+string facename = "Segoe UI"
 end type
 
 event pb_stampa::rbuttondown;call super::rbuttondown;
@@ -588,33 +609,40 @@ event pb_stampa::clicked;call super::clicked;//
 end event
 
 type sle_pg from w_stampa`sle_pg within w_st_doc
-integer x = 1815
-integer y = 20
-integer width = 439
+integer x = 1161
+integer width = 571
 integer height = 72
+integer weight = 700
 string facename = "Segoe UI"
 end type
 
 type st_1 from w_stampa`st_1 within w_st_doc
-integer x = 1641
-integer y = 20
+integer x = 974
+integer y = 40
 integer width = 192
+integer height = 68
+integer weight = 700
 string facename = "Segoe UI"
 string text = "St. Pgg."
 end type
 
 type st_2 from w_stampa`st_2 within w_st_doc
 boolean visible = true
-integer x = 622
+integer x = 645
+integer y = 40
 integer width = 146
+integer height = 68
+integer weight = 700
 string facename = "Segoe UI"
 end type
 
 type sle_copie from w_stampa`sle_copie within w_st_doc
 boolean visible = true
-integer x = 773
+integer x = 800
 integer y = 28
 integer width = 169
+integer height = 88
+integer weight = 700
 string facename = "Segoe UI"
 end type
 
@@ -622,18 +650,21 @@ type sle_zoom from w_stampa`sle_zoom within w_st_doc
 integer x = 169
 integer y = 28
 integer width = 123
+integer weight = 700
 string facename = "Segoe UI"
 end type
 
 type cb_7 from w_stampa`cb_7 within w_st_doc
 integer x = 41
 integer y = 28
+integer weight = 700
 string facename = "Segoe UI"
 end type
 
 type cb_6 from w_stampa`cb_6 within w_st_doc
 integer x = 302
 integer y = 28
+integer weight = 700
 string facename = "Segoe UI"
 end type
 
@@ -641,18 +672,25 @@ type cb_pg_dopo from w_stampa`cb_pg_dopo within w_st_doc
 integer x = 535
 integer y = 28
 integer width = 82
+integer textsize = -8
+integer weight = 700
+string facename = "Segoe UI"
 end type
 
 type cb_pg_prima from w_stampa`cb_pg_prima within w_st_doc
 integer x = 443
 integer y = 28
 integer width = 82
+integer textsize = -8
+integer weight = 700
+string facename = "Segoe UI"
 end type
 
 type cb_esci from w_stampa`cb_esci within w_st_doc
 integer x = 3666
 integer y = 28
 integer width = 210
+integer weight = 700
 string facename = "Segoe UI"
 end type
 
@@ -664,7 +702,7 @@ integer height = 60
 integer taborder = 20
 boolean bringtotop = true
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -829,12 +867,12 @@ openwithparm(w_invia_mail_new, s_mail )
 end event
 
 type cbx_prezzo_ddt from checkbox within w_st_doc
-integer x = 965
-integer y = 4
+integer x = 59
+integer y = 136
 integer width = 315
 integer height = 92
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -859,7 +897,7 @@ integer height = 68
 integer taborder = 18
 boolean bringtotop = true
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -904,13 +942,13 @@ end if
 end event
 
 type cbx_1 from checkbox within w_st_doc
-integer x = 965
-integer y = 84
+integer x = 727
+integer y = 136
 integer width = 343
-integer height = 76
+integer height = 92
 boolean bringtotop = true
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -957,13 +995,13 @@ end if
 end event
 
 type cbx_vedi_saldi from checkbox within w_st_doc
-integer x = 1280
-integer y = 12
+integer x = 375
+integer y = 136
 integer width = 329
-integer height = 76
+integer height = 92
 boolean bringtotop = true
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -983,18 +1021,18 @@ end if
 end event
 
 type pb_2 from picturebutton within w_st_doc
-integer x = 2103
-integer y = 92
-integer width = 558
-integer height = 88
+integer x = 1819
+integer y = 116
+integer width = 183
+integer height = 120
 integer taborder = 20
 boolean bringtotop = true
-integer textsize = -7
+integer textsize = -8
 integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
-string facename = "Arial"
+string facename = "Segoe UI"
 string text = "F.E."
 boolean originalsize = true
 vtextalign vtextalign = vcenter!
@@ -1045,6 +1083,9 @@ and d.doc_conto_id=c.conto_id
 and c.ana_id=a.ana_id
 ;
 ls_file_fe=f_crea_fat_e(il_id_doc)
+//20261215 file non creato o fermato dal controllo (f_controlla_fat_e): niente mail
+if isnull(ls_file_fe) then return
+if ls_file_fe="" then return
 
 	
 s_mail.s_testo=""
@@ -1077,13 +1118,13 @@ openwithparm(w_invia_mail_new, s_mail)
 end event
 
 type cbx_importo from checkbox within w_st_doc
-integer x = 1280
-integer y = 84
+integer x = 1042
+integer y = 136
 integer width = 315
 integer height = 92
 boolean bringtotop = true
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -1101,13 +1142,13 @@ end if
 end event
 
 type cbx_ordina from checkbox within w_st_doc
-integer x = 1623
-integer y = 92
+integer x = 1385
+integer y = 136
 integer width = 416
-integer height = 72
+integer height = 92
 boolean bringtotop = true
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -1126,13 +1167,13 @@ dw_1.sort()
 end event
 
 type cbx_nita from checkbox within w_st_doc
-integer x = 2286
-integer y = 12
+integer x = 2048
+integer y = 136
 integer width = 375
-integer height = 76
+integer height = 92
 boolean bringtotop = true
 integer textsize = -8
-integer weight = 400
+integer weight = 700
 fontcharset fontcharset = ansi!
 fontpitch fontpitch = variable!
 fontfamily fontfamily = swiss!
@@ -1141,4 +1182,50 @@ long textcolor = 33554432
 long backcolor = 67108864
 string text = "Allega .nita"
 end type
+
+type cb_controlla_xml from commandbutton within w_st_doc
+integer x = 2702
+integer y = 156
+integer width = 457
+integer height = 80
+integer taborder = 30
+integer textsize = -8
+integer weight = 400
+fontcharset fontcharset = ansi!
+fontpitch fontpitch = variable!
+fontfamily fontfamily = swiss!
+string facename = "Segoe UI"
+string text = "Controlla XML"
+end type
+
+event clicked;//20261215 controllo di un file XML di fattura elettronica (schema ufficiale e conti dello SdI) prima dell invio
+string ls_path, ls_file
+integer li_ret
+
+ls_path = "C:\sultak\fat_elettronica\"
+li_ret = GetFileOpenName("Fattura elettronica da controllare", ls_path, ls_file, "xml", "File XML (*.xml),*.xml,Tutti i file (*.*),*.*", "C:\sultak\fat_elettronica")
+if li_ret <> 1 then return
+SetPointer(HourGlass!)
+f_controlla_fat_e(ls_path, 0, false)
+end event
+
+type cb_vedi_fattura from commandbutton within w_st_doc
+integer x = 3419
+integer y = 156
+integer width = 457
+integer height = 80
+integer taborder = 40
+boolean bringtotop = true
+integer textsize = -8
+integer weight = 400
+fontcharset fontcharset = ansi!
+fontpitch fontpitch = variable!
+fontfamily fontfamily = swiss!
+string facename = "Segoe UI"
+string text = "Vedi XML"
+end type
+
+event clicked;//20261215 visualizzatore delle fatture elettroniche: il file si sceglie (f_vedi_fattura_fe)
+f_vedi_fattura_fe("")
+end event
 
