@@ -51,6 +51,18 @@ if sqlca.sqlcode <> 0 then
 end if
 if isnull(ls_numero) then ls_numero = ""
 if isnull(ls_guida) then ls_guida = ""
+//20261217 peso di testata = SEMPRE somma dei pesi delle righe che vanno nel .nita, in grammi
+//(le righe vuote, senza articolo ne descrizione, sono escluse come sotto); netto e lordo uguali.
+//doc.peso_netto / doc.peso_lordo di Sultak NON si usano: si scrivono a mano, quasi sempre vuoti,
+//e sono in KG (peso di trasporto del DDT) mentre in Nitatron il peso di testata e' in grammi
+setnull(ldc_peso_netto)
+select sum(r.rdoc_peso)
+into :ldc_peso_netto
+from dba.rdoc r
+where r.rdoc_doc_id = :al_id_doc
+and (isnull(r.rdoc_art_id, 0) <> 0 or trim(isnull(r.rdoc_descrizione, '')) <> '');
+if sqlca.sqlcode <> 0 then setnull(ldc_peso_netto)
+ldc_peso_lordo = ldc_peso_netto
 ls_dest_rag = ""
 ls_dest_piva = ""
 select a.ana_rag_sociale, a.ana_p_iva
