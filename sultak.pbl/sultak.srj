@@ -88,6 +88,7 @@ OBJ:C:\dati\sultak2025\sultak022.pbl,w_foto_da_doc_2,w
 OBJ:C:\dati\sultak2025\sultak005.pbl,pbdom_object,u
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_art_rpt,d
 OBJ:C:\dati\sultak2025\sultak022.pbl,d_ra_riga_catalogo_gd,d
+OBJ:C:\dati\sultak2025\sultak002.pbl,d_iva_controllo_rpt,d
 OBJ:C:\dati\sultak2025\sultak999.pbl,w_ra_padre_figlio_cx,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_scarico_partite_rpt,d
 OBJ:C:\dati\sultak2025\sultak007.pbl,d_riapri_riga_gd,d
@@ -445,6 +446,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_lega_gd,w
 OBJ:C:\dati\sultak2025\sultak003.pbl,d_prog_intervento_gd,d
 OBJ:C:\dati\sultak2025\r1c_riba.pbl,w_uscita_riba_lt,w
 OBJ:C:\dati\sultak2025\asa_sqlserver.pbl,d_date,d
+OBJ:C:\dati\sultak2025\sultak002.pbl,w_iva_controllo_rpt,w
 OBJ:C:\dati\sultak2025\sultak005.pbl,f_cambia_virgola_in_punto,f
 OBJ:C:\dati\sultak2025\sultak002.pbl,ds_ddt_collegati,d
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_st_riep_metalli,d

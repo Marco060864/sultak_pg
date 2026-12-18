@@ -1,19 +1,27 @@
 ﻿forward
 global type w_iva_gd from w_semplice_gd
 end type
+type cb_controllo_2027 from uo_commandbutton within w_iva_gd
+end type
 end forward
 
 global type w_iva_gd from w_semplice_gd
 integer width = 4146
+cb_controllo_2027 cb_controllo_2027
 end type
 global w_iva_gd w_iva_gd
 
 on w_iva_gd.create
+int iCurrent
 call super::create
+this.cb_controllo_2027=create cb_controllo_2027
+iCurrent=UpperBound(this.Control)
+this.Control[iCurrent+1]=this.cb_controllo_2027
 end on
 
 on w_iva_gd.destroy
 call super::destroy
+destroy(this.cb_controllo_2027)
 end on
 
 type cb_stampa from w_semplice_gd`cb_stampa within w_iva_gd
@@ -56,3 +64,17 @@ end type
 type cb_ok from w_semplice_gd`cb_ok within w_iva_gd
 end type
 
+type cb_controllo_2027 from uo_commandbutton within w_iva_gd
+integer x = 1742
+integer y = 1132
+integer width = 750
+integer height = 96
+integer taborder = 60
+boolean bringtotop = true
+integer textsize = -8
+string text = "Stampa controllo IVA 2027"
+end type
+
+event clicked;call super::clicked;//20261218 testo unico IVA: stampa di controllo dei codici IVA
+open(w_iva_controllo_rpt)
+end event
