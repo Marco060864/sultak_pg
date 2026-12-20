@@ -1,0 +1,9 @@
+﻿global type s_storno_anticipi from structure
+	integer		n
+	long		iva_id[]
+	decimal		importo[]
+	string		num_doc[]
+	date		data_doc[]
+	string		descrizione[]
+end type
+

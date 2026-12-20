@@ -438,6 +438,8 @@ OBJ:C:\dati\sultak2025\sultak006.pbl,w_st_scheda_lav,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_chiudi_partita,d
 OBJ:C:\dati\sultak2025\sultak999.pbl,w_ra_padre_2_figli_cx,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_nota_gd,d
+OBJ:C:\dati\sultak2025\sultak002.pbl,s_storno_anticipi,s
+OBJ:C:\dati\sultak2025\sultak002.pbl,w_storna_anticipi,w
 OBJ:C:\dati\sultak2025\sultak005.pbl,w_bilancia,w
 OBJ:C:\dati\sultak2025\sultak011.pbl,w_command,w
 OBJ:C:\dati\sultak2025\sultak011.pbl,d_web_art_immagine,d
@@ -460,6 +462,7 @@ OBJ:C:\dati\sultak2025\sultak.pbl,d_utente_ff,d
 OBJ:C:\dati\sultak2025\sultak999.pbl,udw_002,u
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_reg_per_esercizio,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_conto_banca_gd,d
+OBJ:C:\dati\sultak2025\sultak002.pbl,d_storna_anticipi_ext,d
 OBJ:C:\dati\sultak2025\sultak005.pbl,f_dich_intento,f
 OBJ:C:\dati\sultak2025\sultak011.pbl,n_winsock,u
 OBJ:C:\dati\sultak2025\sultak005.pbl,pbdom_document,u

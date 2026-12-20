@@ -23,6 +23,8 @@ type cb_annulla from uo_commandbutton within w_doc_ff
 end type
 type cb_ok from uo_commandbutton within w_doc_ff
 end type
+type cb_storna_anticipi from uo_commandbutton within w_doc_ff
+end type
 type tab_1 from tab within w_doc_ff
 end type
 type tabpage_1 from userobject within tab_1
@@ -118,6 +120,7 @@ cb_salva cb_salva
 cb_inserisci cb_inserisci
 cb_annulla cb_annulla
 cb_ok cb_ok
+cb_storna_anticipi cb_storna_anticipi
 tab_1 tab_1
 internetresult_1 internetresult_1
 end type
@@ -171,6 +174,8 @@ public subroutine wf_riscarica_riga (long al_row)
 public subroutine wf_riscarica_tutte ()
 public function integer wf_prossimo_numero (long al_guida_id, ref long al_reg_id, ref long al_num_prog, ref string as_numero)
 public function long wf_duplica_documento ()
+public function long wf_articolo_storno_anticipo ()
+public subroutine wf_storna_anticipi ()
 end prototypes
 
 public subroutine wf_aggiorna_titolo (long al_riga_corrente);if al_riga_corrente>0 then
@@ -1915,6 +1920,149 @@ messagebox("Errore!", "Duplica non riuscita, nessun documento creato:~r~n" + ls_
 return -1
 end function
 
+public function long wf_articolo_storno_anticipo ();//20261220 articolo delle righe di storno anticipo (fattura di saldo): lo cerca per codice
+//e, se manca, lo crea: non prezioso, a pezzi, fuori magazzino. Ritorna art_id, 0 se non riesce.
+long ll_id_art, ll_um_id, ll_id_codifica
+string ls_codice
+datastore ds_art
+datawindowchild dwc_articolo
+
+ls_codice = "STORNO_ANT"
+setnull(ll_id_art)
+select art_id into :ll_id_art from dba.art where art_codice = :ls_codice ;
+if ll_id_art > 0 then return ll_id_art
+
+setnull(ll_um_id)
+select min(um_id) into :ll_um_id from dba.u_misura where um_tipo = 'N' ;
+if isnull(ll_um_id) or ll_um_id <= 0 then
+	messagebox("Attenzione!", "Manca un'unita' di misura a pezzi (tipo N) in tabella: impossibile creare l'articolo " + ls_codice + ".")
+	return 0
+end if
+setnull(ll_id_codifica)
+select cat_codifica_articolo into :ll_id_codifica from dba.val_base ;
+if isnull(ll_id_codifica) or ll_id_codifica <= 0 then
+	messagebox("Attenzione!", "In Valori base manca la categoria di codifica articoli: impossibile creare l'articolo " + ls_codice + ".")
+	return 0
+end if
+
+ds_art = create datastore
+ds_art.dataobject = "d_art_imp"
+ds_art.settransobject(sqlca)
+ds_art.insertrow(1)
+ds_art.setitem(1, "art_codice", ls_codice)
+ds_art.setitem(1, "art_descrizione", "Storno anticipo")
+ds_art.setitem(1, "art_id_codifica", ll_id_codifica)
+ds_art.setitem(1, "usa_in_magazzino", 'S') //con 'N' la tendina articoli (d_codart_mag_dddw) non lo mostra
+ds_art.setitem(1, "um_id", ll_um_id)
+if ds_art.update() = 1 then
+	commit;
+	ll_id_art = ds_art.getitemnumber(1, "art_id")
+else
+	rollback;
+	messagebox("Attenzione!", "Articolo " + ls_codice + " NON creato.")
+	ll_id_art = 0
+end if
+destroy ds_art
+
+if ll_id_art > 0 then
+	//ricarico la tendina articoli delle righe, se no il codice nuovo non si vede
+	if tab_1.tabpage_2.dw_2.GetChild('rdoc_art_id', dwc_articolo) = 1 then
+		dwc_articolo.SetTransObject(sqlca)
+		dwc_articolo.retrieve()
+	end if
+end if
+return ll_id_art
+end function
+
+public subroutine wf_storna_anticipi ();//20261220 fattura di saldo: aggiunge una riga NEGATIVA per ogni fattura d'anticipo (TD02) scelta
+//in w_storna_anticipi. La riga ha num_doc_rif/data_doc_rif = anticipo: f_crea_fat_e ne fa DatiFattureCollegate.
+//Il residuo di ogni anticipo non si salva: si ricalcola dalle righe che lo citano.
+long ll_id_doc, ll_riga, ll_id_art, ll_um_id, ll_id_guida
+integer i, li_col_um
+string ls_tipo_doc_ae, ls_um_tipo
+decimal ldc_null
+s_storno_anticipi lstr
+
+setnull(ldc_null)
+if tab_1.tabpage_1.dw_1.rowcount() < 1 then return
+ll_id_doc = tab_1.tabpage_1.dw_1.getitemnumber(1, "doc_id")
+if isnull(ll_id_doc) or ll_id_doc <= 0 then
+	messagebox("Attenzione!", "Salvare prima il documento con le righe della merce, poi stornare gli anticipi.")
+	return
+end if
+//prima si salva quello che c'e' a video (come in wf_duplica_documento): la finestra legge il castelletto dal database
+tab_1.tabpage_2.dw_5.accepttext()
+tab_1.tabpage_2.dw_2.accepttext()
+tab_1.tabpage_1.dw_1.accepttext()
+tab_1.tabpage_1.dw_4.accepttext()
+if tab_1.tabpage_1.dw_1.modifiedcount() > 0 then
+	if tab_1.tabpage_1.dw_1.trigger event ue_update() <> 1 then return
+end if
+if tab_1.tabpage_2.dw_2.modifiedcount() + tab_1.tabpage_2.dw_2.deletedcount() > 0 then
+	if tab_1.tabpage_2.dw_2.trigger event ue_update() <> 1 then return
+end if
+if tab_1.tabpage_1.dw_4.modifiedcount() + tab_1.tabpage_1.dw_4.deletedcount() > 0 then
+	if tab_1.tabpage_1.dw_4.trigger event ue_update() <> 1 then return
+end if
+
+ll_id_guida = tab_1.tabpage_1.dw_1.getitemnumber(1, "guida_id")
+setnull(ls_tipo_doc_ae)
+select tipo_documento_ae into :ls_tipo_doc_ae from dba.guida where guida_id = :ll_id_guida ;
+if isnull(ls_tipo_doc_ae) then ls_tipo_doc_ae = ""
+choose case ls_tipo_doc_ae
+	case "TD01", "TD24", "TD25"
+		//fattura di saldo: va bene
+	case else
+		messagebox("Attenzione!", "Gli anticipi si stornano sulla fattura di saldo (tipo documento TD01, TD24 o TD25)." + &
+			"~r~nQuesto documento e' di tipo '" + ls_tipo_doc_ae + "'.")
+		return
+end choose
+
+openwithparm(w_storna_anticipi, ll_id_doc)
+lstr = message.powerobjectparm
+if lstr.n <= 0 then return
+
+ll_id_art = wf_articolo_storno_anticipo()
+if ll_id_art <= 0 then return
+setnull(ll_um_id)
+setnull(ls_um_tipo)
+select a.um_id, u.um_tipo
+into :ll_um_id, :ls_um_tipo
+from dba.art a, dba.u_misura u
+where u.um_id = a.um_id
+and a.art_id = :ll_id_art ;
+if ls_um_tipo <> 'N' or isnull(ls_um_tipo) then
+	messagebox("Attenzione!", "L'articolo STORNO_ANT deve avere un'unita' di misura a pezzi (tipo N): correggerlo in anagrafica articoli.")
+	return
+end if
+//la colonna dell unita' di misura si chiama um_id_tipo in d_rdoc_gd e um_id in altri dataobject
+li_col_um = integer(tab_1.tabpage_2.dw_2.describe("um_id_tipo.id"))
+if li_col_um <= 0 then li_col_um = integer(tab_1.tabpage_2.dw_2.describe("um_id.id"))
+
+for i = 1 to lstr.n
+	//niente ue_insert: con "in derivazione" spuntato duplicherebbe la riga corrente
+	ll_riga = tab_1.tabpage_2.dw_2.insertrow(0)
+	tab_1.tabpage_2.dw_2.trigger event ue_post_insert(ll_riga) //documento, causale, magazzino, iva del cliente, n. riga
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "rdoc_art_id", ll_id_art)
+	if li_col_um > 0 then tab_1.tabpage_2.dw_2.setitem(ll_riga, li_col_um, ll_um_id)
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "um_tipo", ls_um_tipo)
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "iva_id", lstr.iva_id[i]) //stessa aliquota dell anticipo
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "rdoc_qta", 1)
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "rdoc_pr_man", ldc_null)
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "rdoc_pr_pezzo", - lstr.importo[i])
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "rdoc_descrizione", lstr.descrizione[i])
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "num_doc_rif", lstr.num_doc[i])
+	tab_1.tabpage_2.dw_2.setitem(ll_riga, "data_doc_rif", lstr.data_doc[i])
+next
+
+//il salvataggio fa ricalcolare castelletto e scadenze (updateend di dw_2)
+idw_corrente = tab_1.tabpage_2.dw_2
+if tab_1.tabpage_2.dw_2.trigger event ue_update() = 1 then
+	messagebox("Storna anticipi", string(lstr.n) + " righe di storno inserite e salvate." + &
+		"~r~nControllare il totale nel castelletto IVA prima di creare la fattura elettronica.")
+end if
+end subroutine
+
 on w_doc_ff.create
 int iCurrent
 call super::create
@@ -1929,6 +2077,7 @@ this.cb_salva=create cb_salva
 this.cb_inserisci=create cb_inserisci
 this.cb_annulla=create cb_annulla
 this.cb_ok=create cb_ok
+this.cb_storna_anticipi=create cb_storna_anticipi
 this.tab_1=create tab_1
 this.internetresult_1=create internetresult_1
 iCurrent=UpperBound(this.Control)
@@ -1943,7 +2092,8 @@ this.Control[iCurrent+8]=this.cb_salva
 this.Control[iCurrent+9]=this.cb_inserisci
 this.Control[iCurrent+10]=this.cb_annulla
 this.Control[iCurrent+11]=this.cb_ok
-this.Control[iCurrent+12]=this.tab_1
+this.Control[iCurrent+12]=this.cb_storna_anticipi
+this.Control[iCurrent+13]=this.tab_1
 end on
 
 on w_doc_ff.destroy
@@ -1959,6 +2109,7 @@ destroy(this.cb_salva)
 destroy(this.cb_inserisci)
 destroy(this.cb_annulla)
 destroy(this.cb_ok)
+destroy(this.cb_storna_anticipi)
 destroy(this.tab_1)
 destroy(this.internetresult_1)
 end on
@@ -2049,7 +2200,7 @@ end if
 end event
 
 type pb_bilancia from picturebutton within w_doc_ff
-integer x = 1307
+integer x = 2153
 integer width = 178
 integer height = 140
 integer taborder = 70
@@ -2204,8 +2355,8 @@ end if
 end event
 
 type cb_duplica from uo_commandbutton within w_doc_ff
-string tag = "Sulle righe duplica la riga selezionata; sulla testata duplica l'intero documento."
-integer x = 1979
+string tag = "Sulle righe duplica la riga selezionata; sulla testata duplica l~'intero documento."
+integer x = 1902
 integer y = 20
 integer width = 206
 integer height = 96
@@ -2261,7 +2412,7 @@ end if
 end event
 
 type cb_esplodi from uo_commandbutton within w_doc_ff
-integer x = 1765
+integer x = 1687
 integer y = 20
 integer width = 206
 integer height = 96
@@ -2496,6 +2647,22 @@ event clicked;if messagebox("Salvare?", "Salvare i dati prima di chiudere?", sto
 	idw_corrente.trigger event ue_update()
 end if
 close(parent)
+end event
+
+type cb_storna_anticipi from uo_commandbutton within w_doc_ff
+string tag = "Fattura di saldo: storna le fatture d~'anticipo (TD02) del cliente con righe negative collegate. Il documento viene salvato prima."
+integer x = 1243
+integer y = 20
+integer width = 411
+integer height = 96
+integer taborder = 55
+boolean bringtotop = true
+integer textsize = -8
+string text = "Storna anticipi"
+end type
+
+event clicked;//20261220 fattura di saldo
+wf_storna_anticipi()
 end event
 
 type tab_1 from tab within w_doc_ff
@@ -3880,6 +4047,14 @@ date ldt_data_doc
 decimal ldc_aliquota, ldc_imponibile, ldc_tara, ldc_old_tara, ldc_peso_lordo, ldc_old_calo, ldc_calo
 string ls_cod_bar_art, ls_tipo
 
+//20261220 prezzo su una riga senza unita' di misura: in fattura elettronica la riga non andrebbe (e la stampa si blocca)
+if (string(dwo.name)="rdoc_pr_pezzo" or string(dwo.name)="rdoc_pr_man" or string(dwo.name)="rdoc_pr_gr_complessivo") and dec(data)<>0 and describe("um_id_tipo.id")<>"!" then //in d_rdoc_negozio_gd la colonna si chiama um_id
+	if isnull(getitemnumber(row, "um_id_tipo")) then
+		ls_test = string(getitemnumber(row, "rdoc_numero"))
+		if isnull(ls_test) then ls_test = "nuova"
+		messagebox("Attenzione!", "La riga " + ls_test + " ha un prezzo ma NON ha l'unita' di misura: sceglierla (PZ, G...), se no la riga non va nella fattura elettronica.")
+	end if
+end if
 
 CHOOSE CASE string(dwo.name)
 	case "rdoc_art_id", "rdoc_art_id_1"
@@ -4111,6 +4286,34 @@ event updatestart;call super::updatestart;//20240815 spostato sull'inseremento/m
 //
 
  il_riga_corrente=getrow()
+
+//20261220 avviso (non blocca): righe con un prezzo ma senza unita' di misura
+long ll_r_um
+string ls_righe_senza_um
+ls_righe_senza_um = ""
+if describe("um_id_tipo.id")<>"!" then //in d_rdoc_negozio_gd la colonna si chiama um_id
+for ll_r_um = 1 to rowcount()
+	if isnull(getitemnumber(ll_r_um, "um_id_tipo")) then
+		if isnull(getitemdecimal(ll_r_um, "rdoc_pr_pezzo")) then continue
+		if getitemdecimal(ll_r_um, "rdoc_pr_pezzo") = 0 then continue
+		ls_righe_senza_um += " " + string(ll_r_um)
+	end if
+next
+for ll_r_um = 1 to rowcount()
+	if isnull(getitemnumber(ll_r_um, "um_id_tipo")) then
+		if isnull(getitemdecimal(ll_r_um, "rdoc_pr_pezzo")) or getitemdecimal(ll_r_um, "rdoc_pr_pezzo") = 0 then
+			if (not isnull(getitemdecimal(ll_r_um, "rdoc_pr_man")) and getitemdecimal(ll_r_um, "rdoc_pr_man") <> 0) or &
+				(not isnull(getitemdecimal(ll_r_um, "rdoc_pr_gr_complessivo")) and getitemdecimal(ll_r_um, "rdoc_pr_gr_complessivo") <> 0) then
+				ls_righe_senza_um += " " + string(ll_r_um)
+			end if
+		end if
+	end if
+next
+end if //um_id_tipo
+if ls_righe_senza_um <> "" then
+	messagebox("Attenzione!", "Righe (posizione nella griglia) con un prezzo ma SENZA unita' di misura:" + ls_righe_senza_um + "~r~n~r~n" + &
+		"Il salvataggio prosegue, ma scegliere l'unita' di misura: senza, la riga non va nella fattura elettronica.")
+end if
 
 
 end event

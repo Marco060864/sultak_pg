@@ -75,6 +75,14 @@ long ll_pos_sep
 blob lblb_pdf
 integer li_ddt, li_righe_ddt_collegati, li_riga_ddt_coll
 datastore ds_ddt_collegati
+//20261220 fatture collegate anche sulla fattura di saldo (storno anticipi TD02)
+string ls_num_doc_rif_riga
+date ld_data_doc_rif_riga
+long ll_num_riga_doc_rif
+boolean lb_doc_nc
+//20261220 controllo unita di misura / quantita / prezzo della riga
+decimal ldc_ck_qta, ldc_ck_pr_um, ldc_ck_pr_pezzo, ldc_ck_quot
+string ls_ck_um, ls_ck_err
 
 // ll_id_doc deve essere il paramentro della funzione sarà quindi passata da chi richiama da ritoccare!!!!
 //al_id_doc=149585
@@ -312,6 +320,15 @@ from dba.cast_iva
 where doc_id=:al_id_doc
 ;
 ls_imp_tot_documento=f_cambia_virgola_in_punto(string(ldc_imp_tot_documento, "#0.00"))
+//20261220 fattura di saldo: gli storni degli anticipi possono portare il totale a zero, mai sotto
+if ldc_imp_tot_documento < 0 then
+	messagebox("Attenzione!", "Il totale del documento e' negativo (" + string(ldc_imp_tot_documento, "#,##0.00") + ")." + &
+		"~r~n~r~nSe ci sono righe di storno anticipo, si e' stornato piu' della merce fatturata: correggere gli importi degli storni." + &
+		"~r~n~r~nIl file XML NON e' stato creato.", StopSign!)
+	return ""
+end if
+
+lb_doc_nc = (ls_tipo_doc="TD04" or ls_tipo_doc="TD05" or ls_tipo_doc="TD16" or ls_tipo_doc="TD17" or ls_tipo_doc="TD18" or ls_tipo_doc="TD19")
 
 li_righe=ds_riga_doc.retrieve(al_id_doc)
 //dalle righe ricavo prima di tutto i ddt collegati (derivati) e li inserisco in dei vettori
@@ -360,7 +377,8 @@ for i= 1 to li_righe
 	if isnull(ldc_prezzo_unitario[i]) or ldc_prezzo_unitario[i]=0 then
 		ldc_quotazione[i]=ds_riga_doc.getitemdecimal(i, "quotazione")
 	end if
-	if ldc_prezzo_unitario[i]>0 or ldc_quotazione[i]>0 then
+	//20261220 <> 0 e non > 0: le righe di storno anticipo hanno il prezzo negativo e prima venivano scartate
+	if ldc_prezzo_unitario[i]<>0 or ldc_quotazione[i]>0 then
 		h++
 		ls_tipo_um=""
 		ls_num_linea[h]=string(ds_riga_doc.getitemnumber(i, "rdoc_numero"))
@@ -427,7 +445,9 @@ for i= 1 to li_righe
 		end if
 		//recupero valore codice articolo se c'è
 		ls_des_beni_servizi[h] =trim(ds_riga_doc.getitemstring(i, "art_codice"))
-		
+		//20261220 la riga di storno anticipo ha gia' la descrizione completa: senza il codice articolo davanti
+		if ls_des_beni_servizi[h]="STORNO_ANT" then ls_des_beni_servizi[h]=""
+
 		if ls_des_beni_servizi[h]> " " then
 			ls_des_beni_servizi[h]+=" - " +trim(ds_riga_doc.getitemstring(i, "descrizione"))
 		else
@@ -446,7 +466,7 @@ for i= 1 to li_righe
 		loop
 		li_pos=pos(ls_des_beni_servizi[h], ">")
 		do while li_pos>0 
-			ls_des_beni_servizi[h]=replace(ls_des_beni_servizi[h], li_pos, 1, "&gt;;")
+			ls_des_beni_servizi[h]=replace(ls_des_beni_servizi[h], li_pos, 1, "&gt;") //20261220 era "&gt;;" con un ; in piu'
 			li_pos=pos(ls_des_beni_servizi[h], ">", li_pos+1)
 		loop
 		li_pos=pos(ls_des_beni_servizi[h], '"')
@@ -481,10 +501,8 @@ for i= 1 to li_righe
 		
 	//ls_cod_valore[h]  
 		
-		li_pos=pos(ls_des_beni_servizi[h], "&")
-		if li_pos>0 then
-			ls_des_beni_servizi[h]=replace(ls_des_beni_servizi[h], li_pos, 1, "&amp;")
-		end if	
+		//20261220 tolto il secondo escape della &: la descrizione e' gia' stata trattata sopra, e
+		//rifarlo trasformava "&quot;" in "&amp;quot;" (in fattura si leggeva &quot; al posto delle virgolette)
 		//controllo lunghezza descrizone riga (max1000 caratteri) e semmai la tronco
 		if len(ls_des_beni_servizi[h])>1000 then
 			if lb_avvisa then
@@ -513,6 +531,45 @@ for i= 1 to li_righe
 				ldc_prezzo_unitario[h]=ds_riga_doc.getitemdecimal(i, "pr_gr_complessivo")
 			end if
 			//ls_prezzo_unitario[h]=string(ldc_prezzo_unitario[h], "#0.00") //f_cambia_virgola_in_punto(string(ds_riga_doc.getitemdecimal(i, "pr_man"), "#0.00"))
+		end if
+		//20261220 l'unita' di misura deve essere congrua con quantita'/peso e prezzo, se no l'XML esce con
+		//Quantita 0 e PrezzoUnitario vuoto e lo SdI lo scarta (es. riga a grammi con peso 0 e prezzo a pezzo)
+		ldc_ck_qta = ldc_qta_beni[h]
+		if isnull(ldc_ck_qta) then ldc_ck_qta = 0
+		ldc_ck_pr_um = ldc_prezzo_unitario[h]
+		if isnull(ldc_ck_pr_um) then ldc_ck_pr_um = 0
+		ldc_ck_pr_pezzo = ds_riga_doc.getitemdecimal(i, "pr_pezzo")
+		if isnull(ldc_ck_pr_pezzo) then ldc_ck_pr_pezzo = 0
+		ldc_ck_quot = ds_riga_doc.getitemdecimal(i, "quotazione")
+		if isnull(ldc_ck_quot) then ldc_ck_quot = 0
+		ls_ck_um = ls_u_misura[h]
+		if isnull(ls_ck_um) then ls_ck_um = ""
+		ls_ck_err = ""
+		if ls_tipo_um = "N" then
+			if ldc_ck_qta = 0 then
+				ls_ck_err = "l'unita' di misura " + ls_ck_um + " e' a pezzi ma la QUANTITA' e' zero."
+			elseif ldc_ck_pr_um = 0 and ldc_ck_quot <= 0 then
+				ls_ck_err = "l'unita' di misura " + ls_ck_um + " e' a pezzi ma manca il PREZZO A PEZZO (c'e' solo un prezzo al grammo)."
+			end if
+		else
+			if ldc_ck_qta = 0 then
+				if ldc_ck_pr_pezzo <> 0 then
+					ls_ck_err = "l'unita' di misura " + ls_ck_um + " e' a peso ma il PESO e' zero e il prezzo e' a pezzo: usare un'unita' a pezzi (PZ) o indicare peso e prezzo al grammo."
+				else
+					ls_ck_err = "l'unita' di misura " + ls_ck_um + " e' a peso ma il PESO e' zero."
+				end if
+			elseif ldc_ck_pr_um = 0 and ldc_ck_quot <= 0 then
+				if ldc_ck_pr_pezzo <> 0 then
+					ls_ck_err = "l'unita' di misura " + ls_ck_um + " e' a peso ma il prezzo e' a pezzo: usare un'unita' a pezzi (PZ) o indicare il prezzo al grammo."
+				else
+					ls_ck_err = "l'unita' di misura " + ls_ck_um + " e' a peso ma manca il PREZZO AL GRAMMO."
+				end if
+			end if
+		end if
+		if ls_ck_err <> "" then
+			messagebox("Attenzione!", "Riga " + ls_num_linea[h] + " (" + left(ls_des_beni_servizi[h], 60) + "): " + ls_ck_err + &
+				"~r~n~r~nCorreggere la riga. Il file XML NON e' stato creato.", StopSign!)
+			return ""
 		end if
 		
 	// ls_tipo_maggiorazione_riga[a]  ls_perc_maggiorazione_riga[a]  ls_imp_maggiorazione_riga[a]  
@@ -582,14 +639,44 @@ for i= 1 to li_righe
 		ls_ritenuta[h]="" //ancora NON gestita
 		ls_rif_amministrazione_riga[h]="" //ancora NON gestita
 		
-		if ls_tipo_doc="TD04" or ls_tipo_doc="TD05" or ls_tipo_doc="TD16" or  ls_tipo_doc="TD17" or  ls_tipo_doc="TD18" or  ls_tipo_doc="TD19" then //autofatture e nota credito 2.1.6
+		//20261220 fatture collegate (2.1.6). Riferimenti della riga: rdoc.num_doc_rif / data_doc_rif / num_riga_doc_rif
+		//- note di credito/debito e autofatture (TD04 TD05 TD16-19): come prima, ogni riga
+		//- tutti gli altri documenti (fattura di saldo TD01/TD24): solo le righe con num_doc_rif compilato,
+		//  cioe' gli storni delle fatture d'anticipo TD02 (pulsante Storna anticipi in w_doc_ff)
+		setnull(ls_num_doc_rif_riga)
+		setnull(ld_data_doc_rif_riga)
+		setnull(ll_num_riga_doc_rif)
+		select num_doc_rif, data_doc_rif, num_riga_doc_rif
+		into :ls_num_doc_rif_riga, :ld_data_doc_rif_riga, :ll_num_riga_doc_rif
+		from dba.rdoc where rdoc_id=:ll_id_riga_documento;
+		if isnull(ls_num_doc_rif_riga) then ls_num_doc_rif_riga=""
+		ls_num_doc_rif_riga=trim(ls_num_doc_rif_riga)
+
+		if not lb_doc_nc and ls_num_doc_rif_riga>"" and isnull(ld_data_doc_rif_riga) then
+			messagebox("Attenzione!", "La riga " + ls_num_linea[h] + " fa riferimento alla fattura n. " + ls_num_doc_rif_riga + &
+				" ma manca la DATA della fattura collegata.~r~nCompletarla nel dettaglio della riga. Il file XML NON e' stato creato.", StopSign!)
+			return ""
+		end if
+
+		if lb_doc_nc or ls_num_doc_rif_riga>"" then //autofatture e nota credito 2.1.6, fattura di saldo
 			//cerco eventualmente riferimenti a fatture collegate
 			e++
-			select num_doc_rif, data_doc_rif, num_riga_doc_rif
-			into :ls_id_num_fat_collegata[e], :ls_data_fat_collegata[e], :ls_rif_linea_fat_collegata[e]  //num_item è la riga della nc o nd collegata alla riga di fattura collegata .-))) la prendo sotto.. 12-02-2022
-			from dba.rdoc where rdoc_id=:ll_id_riga_documento;
-			
-			if isnull(ls_id_num_fat_collegata[e]) or ls_id_num_fat_collegata[e]<="" or isnull(ls_data_fat_collegata[e]) or ls_data_fat_collegata[e]<=""  then
+			ls_id_num_fat_collegata[e]=ls_num_doc_rif_riga
+			if isnull(ld_data_doc_rif_riga) then
+				ls_data_fat_collegata[e]=""
+			else
+				ls_data_fat_collegata[e]=string(ld_data_doc_rif_riga, "yyyy-mm-dd")
+			end if
+			//20261220 RiferimentoNumeroLinea = riga di QUESTO documento; NumItem = riga della fattura collegata.
+			//Fino al 20261220 erano invertiti (campi facoltativi, che lo SdI non controlla nel contenuto)
+			ls_rif_linea_fat_collegata[e]=ls_num_linea[h]
+			if ll_num_riga_doc_rif>0 then
+				ls_num_item_fat_collegata[e]=string(ll_num_riga_doc_rif)
+			else
+				ls_num_item_fat_collegata[e]=""
+			end if
+
+			if lb_doc_nc and (ls_id_num_fat_collegata[e]<="" or ls_data_fat_collegata[e]<="")  then
 				IF messagebox("ATTENZIONE!","La riga "+string(e)+" è SENZA COLLEGAMENTI alla fattura!!! SE non è un 'buono sconto merce' devi bloccare tutto e controllare il file XML, altrimenti, SE VUOI INVIARLA COMUNQUE PREMI 'SI'",  STOPSIGN!, YESNO!)<>1 then
 					return ""
 				end if
@@ -601,8 +688,10 @@ for i= 1 to li_righe
 			if upperbound(ls_cod_cup_fat_collegata)<e or  isnull(upperbound(ls_cod_cup_fat_collegata)) then ls_cod_cup_fat_collegata[e]=""
 			if upperbound(ls_cod_cig_fat_collegata)<e or  isnull(upperbound(ls_cod_cig_fat_collegata)) then ls_cod_cig_fat_collegata[e]=""
 			//vedere se è il caso inserire controllo sui riferimenti (se ci sono sempre) 20220115
-			ls_num_item_fat_collegata[e]=ls_num_linea[h]  //..qui prendo riga della nc o nd da collegare alla fattura collegata12-02-2022
+			//20261220 tolto: ls_num_item_fat_collegata[e]=ls_num_linea[h] (la riga di questo documento ora va in RiferimentoNumeroLinea)
 			//ora controlliamo le dichiarazioni d'intento eventuali che c'erano nella fattura collegata ...   							DICHIARAZIONI INTENTO TD04 TD05
+			//20261220 solo per note di credito/debito e autofatture, non per la fattura di saldo
+			if lb_doc_nc then
 			ls_dich_intento=""
 			ls_dich_intento= f_dich_intento(ll_id_conto, date(ls_data_fat_collegata[e]))
 			if upperbound(ls_dich_int)<=0 then
@@ -619,10 +708,11 @@ for i= 1 to li_righe
 					ls_dich_int[upperbound(ls_dich_int)+1]=ls_dich_intento
 				end if
 			end if
-			
+			end if //20261220 lb_doc_nc
+
 		end if
 	end if
-	
+
 next
 
 destroy ds_riga_doc
@@ -1033,10 +1123,13 @@ Xml_str +="<FatturaElettronicaBody>		 ~n"			//2
 		Xml_str +="</DatiOrdineAcquisto> ~n"		//2.1.2		fine
 	end if
 	for f=1 to upperbound(ls_id_num_fat_collegata)
+		//20261220 riga di NC senza fattura collegata (buono sconto merce, confermato con SI): niente blocco,
+		//IdDocumento vuoto non e' ammesso dallo schema e lo SdI scarterebbe il file
+		if isnull(ls_id_num_fat_collegata[f]) or trim(ls_id_num_fat_collegata[f])="" then continue
 		Xml_str +="<DatiFattureCollegate> ~n"	//2.1.6
 		if ls_rif_linea_fat_collegata[f]> "0" then Xml_str +="<RiferimentoNumeroLinea>"+ls_rif_linea_fat_collegata[f]+"</RiferimentoNumeroLinea>	 ~n"	
 		Xml_str +="<IdDocumento>"+ls_id_num_fat_collegata[f]+"</IdDocumento>	 ~n"
-		Xml_str +="<Data>"+ls_data_fat_collegata[f]	+"</Data> ~n"	
+		if ls_data_fat_collegata[f]>"" then Xml_str +="<Data>"+ls_data_fat_collegata[f]	+"</Data> ~n"	//20261220 facoltativa: vuota non e' ammessa
 		if ls_num_item_fat_collegata[f]> "  " then   Xml_str +="<NumItem>"+ls_num_item_fat_collegata[f]+"</NumItem> ~n"		
 		if ls_cod_commessa_fat_collegata[f]> "  " then  Xml_str +="<CodiceCommessaConvenzione>"+ls_cod_commessa_fat_collegata[f]+"</CodiceCommessaConvenzione>	 ~n"	 
 		if ls_cod_CUP_fat_collegata[f]> "  " then Xml_str +=" <CodiceCUP>"+ls_cod_CUP_fat_collegata[f]+"</CodiceCUP>~n"		
