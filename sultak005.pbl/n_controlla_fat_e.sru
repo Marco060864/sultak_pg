@@ -13,7 +13,8 @@ type variables
 //1) schema ufficiale FatturaPA (XSD) con MSXML 6: campi mancanti, fuori posto, formati (date, importi, decimali, codici);
 //2) i conti e le regole che lo SdI rifa' (codici di scarto 00419/00421/00422/00423/00427/00429/00430/00403) piu'
 //   avvisi: ricalcolo del portale senza arrotondare, totale e pagamento, castelletto del documento nel db,
-//   fattura gia' inviata (fe_invio), bollo, TD24 con DDT e termine del 15.
+//   fattura gia' inviata (fe_invio), bollo, TD24 con DDT e termine del 15,
+//   20261221 riferimento normativo dei riepiloghi (testo unico IVA dal 2027) confrontato con la tabella IVA.
 //ERRORI = lo SdI scarterebbe il file; AVVISI = da guardare, il file passa.
 public:
 integer ii_errori = 0
@@ -48,6 +49,8 @@ private function string of_euro (decimal adc_val, integer ai_dec)
 private subroutine of_schema ()
 private subroutine of_dati ()
 private subroutine of_scrivi_log ()
+private subroutine of_rif_normativo (string as_prefisso, date adt_data, long al_id, decimal adc_al[], string as_na[], string as_rif[])
+private function boolean of_rif_vecchio (string as_rif)
 end prototypes
 
 public function integer of_controlla (string as_file, long al_id_doc);//20261215 controlla il file; ritorna -1 se ci sono errori, 1 se solo avvisi, 0 se tutto a posto.
@@ -352,6 +355,10 @@ decimal ldc_somme[], ldc_vuoto[], ldc_q, ldc_pu, ldc_pt, ldc_calc, ldc_diff, ldc
 decimal ldc_imp, ldc_iva, ldc_arr, ldc_al, ldc_somma, ldc_tot_riep, ldc_tot_doc, ldc_pag, ldc_db, ldc_bollo_base
 date ldt_data, ldt_ddt, ldt_limite
 datetime ldt_invio, ldt_primo_invio
+decimal ldc_riep_al[] //20261221 riferimento normativo dei riepiloghi
+string ls_riep_na[], ls_riep_rif[]
+string ls_nl_viste[], ls_nl_doppi //20261221 NumeroLinea ripetuti
+long ll_nl_doppi
 
 lo_doc = create OLEObject
 try
@@ -434,11 +441,32 @@ try
 		ldc_portale = 0
 		ldc_somma_pt = 0
 		ll_sconti = 0
+		ls_nl_viste = ls_vuoto
+		ls_nl_doppi = ""
+		ll_nl_doppi = 0
 		lo_righe = lo_body.selectNodes("DatiBeniServizi/DettaglioLinee")
 		ll_n = lo_righe.length
 		for ll_i = 0 to ll_n - 1
 			lo_riga = lo_righe.item(ll_i)
 			ls_nl = of_testo(lo_riga, "NumeroLinea")
+			//20261221 NumeroLinea ripetuto (fattura 197: il bollo prendeva il numero di una riga gia' usata).
+			//Lo SdI non lo scarta, ma i riferimenti alle righe (DDT, ordini) diventano ambigui: avviso.
+			lb_trovato = false
+			for ll_j = 1 to upperbound(ls_nl_viste)
+				if ls_nl_viste[ll_j] = ls_nl then
+					lb_trovato = true
+					exit
+				end if
+			next
+			if lb_trovato then
+				ll_nl_doppi ++
+				if ll_nl_doppi <= 10 then
+					if ls_nl_doppi <> "" then ls_nl_doppi += ", "
+					ls_nl_doppi += ls_nl + " (" + left(of_testo(lo_riga, "Descrizione"), 30) + ")"
+				end if
+			else
+				ls_nl_viste[upperbound(ls_nl_viste) + 1] = ls_nl
+			end if
 			ls_q = of_testo(lo_riga, "Quantita")
 			ls_pu = of_testo(lo_riga, "PrezzoUnitario")
 			ls_pt = of_testo(lo_riga, "PrezzoTotale")
@@ -484,6 +512,12 @@ try
 				ldc_somme[ll_j] = ldc_pt
 			end if
 		next
+		if ll_nl_doppi > 0 then
+			if ll_nl_doppi > 10 then ls_nl_doppi += " e altri " + string(ll_nl_doppi - 10)
+			of_avviso(ls_prefisso + string(ll_nl_doppi) + " righe con NumeroLinea gia' usato da un'altra riga: " + ls_nl_doppi + ". Lo SdI non scarta, ma i riferimenti alle righe (DDT) diventano ambigui: rifare il file.")
+		else
+			of_info(ls_prefisso + "numeri di riga (NumeroLinea) tutti diversi.")
+		end if
 		if ll_sconti > 0 then of_avviso(ls_prefisso + string(ll_sconti) + " righe con sconto o maggiorazione: quantita' x prezzo non controllato su quelle righe.")
 		of_info(ls_prefisso + string(ll_n) + " righe: quantita' x prezzo = totale riga (scarto massimo " + of_euro(ldc_max_diff, 6) + ", lo SdI tollera 0,01).")
 		//il portale rifa' quantita' x prezzo senza arrotondare e somma
@@ -522,6 +556,9 @@ try
 
 		//--- riepiloghi per aliquota/natura
 		ls_riep_chiavi = ls_vuoto
+		ldc_riep_al = ldc_vuoto //20261221
+		ls_riep_na = ls_vuoto
+		ls_riep_rif = ls_vuoto
 		ldc_tot_riep = 0
 		ldc_bollo_base = 0
 		lo_riep = lo_body.selectNodes("DatiBeniServizi/DatiRiepilogo")
@@ -537,6 +574,9 @@ try
 			ldc_tot_riep += ldc_imp + ldc_iva
 			ls_key = string(ldc_al, "0.00") + "|" + ls_na
 			ls_riep_chiavi[ll_i + 1] = ls_key
+			ldc_riep_al[ll_i + 1] = ldc_al //20261221 per il controllo del riferimento normativo
+			ls_riep_na[ll_i + 1] = ls_na
+			ls_riep_rif[ll_i + 1] = of_testo(lo_r, "RiferimentoNormativo")
 			if ldc_al = 0 and ls_na = "" then of_errore(ls_prefisso + "riepilogo con aliquota 0 senza Natura (scarto 00429).")
 			if ldc_al <> 0 and ls_na <> "" then of_errore(ls_prefisso + "riepilogo con aliquota " + ls_al + " e Natura " + ls_na + " (scarto 00430).")
 			ldc_somma = 0
@@ -624,6 +664,7 @@ try
 
 		//--- database: documento, gia' inviata, castelletto
 		setnull(ldt_primo_invio)
+		ll_id = 0 //20261221 serve anche senza database (riferimento normativo)
 		if sqlca.dbhandle() <> 0 then
 			ll_id = 0
 			if ll_nb = 1 then ll_id = il_id_doc
@@ -676,6 +717,9 @@ try
 			end if
 		end if
 
+		//--- 20261221 riferimento normativo dei riepiloghi (testo unico IVA dal 01/01/2027)
+		of_rif_normativo(ls_prefisso, ldt_data, ll_id, ldc_riep_al, ls_riep_na, ls_riep_rif)
+
 		//--- fattura differita: termine del 15 del mese dopo (20261215 spostato qui).
 		//Gia' inviata: conta la data del primo invio (fe_invio); se no conta oggi.
 		//SULTAK: fe_invio = file creato, quindi conta la prima creazione del file (di solito e' anche il giorno dell invio).
@@ -723,6 +767,173 @@ FileWriteEx(li_f, of_rapporto(0))
 FileClose(li_f)
 is_file_log = ls_dir + "\" + ls_nome + ".txt"
 end subroutine
+
+private subroutine of_rif_normativo (string as_prefisso, date adt_data, long al_id, decimal adc_al[], string as_na[], string as_rif[]);//20261221 testo unico IVA (D.Lgs. 10/2026): RiferimentoNormativo di ogni riepilogo.
+//Il codice IVA del riepilogo si ricava dal castelletto del documento (SULTAK: cast_iva -> iva, stessa aliquota e Natura).
+//Dal 01/01/2027 deve essere iva.iva_des_2027: se e' iva_des (testo fino al 2026) o un altro testo -> avviso.
+//Documento non trovato nel db (o colonna iva_des_2027 assente): dal 2027 avviso se il testo cita DPR 633/72,
+//DL 331/93 o L. 190/2014 senza il D.Lgs. 10/2026. Fino al 2026: avviso se il testo cita il D.Lgs. 10/2026.
+//Solo AVVISI: lo SdI non controlla il testo del riferimento normativo, il file passa lo stesso.
+string ls_sql, ls_rif, ls_na, ls_cosa, ls_cod, ls_vec, ls_new, ls_nat, ls_trovati
+string ls_c_cod[], ls_c_vec[], ls_c_new[], ls_c_na[]
+decimal ldc_al, ldc_a
+decimal ldc_c_al[]
+long ll_i, ll_n, ll_j, ll_nc, ll_contr
+integer li_esito //0 = nessun codice, 1 = testo 2027 giusto, 2 = codice senza testo 2027, 3 = testo fino al 2026, 4 = altro testo
+string ls_esito_cod, ls_esito_new
+boolean lb_2027, lb_db
+
+lb_2027 = (adt_data >= date(2027, 1, 1))
+ll_n = upperbound(as_rif)
+if ll_n = 0 then return
+
+//codici IVA del documento (solo per le fatture dal 2027)
+lb_db = false
+ll_nc = 0
+if lb_2027 and al_id > 0 and sqlca.dbhandle() <> 0 then
+	//SQL dinamica: sui db senza la colonna iva_des_2027 l OPEN fallisce e resta il controllo sul testo
+	ls_sql = "select distinct trim(t.iva_codice), trim(coalesce(t.iva_des, '')), trim(coalesce(t.iva_des_2027, '')), trim(coalesce(t.natura, '')), t.iva_aliquota " + &
+	         "from dba.cast_iva c join dba.iva t on t.iva_id = c.iva_id where c.doc_id = " + string(al_id)
+	DECLARE lc_rif_iva DYNAMIC CURSOR FOR SQLSA ;
+	PREPARE SQLSA FROM :ls_sql ;
+	OPEN DYNAMIC lc_rif_iva ;
+	if sqlca.sqlcode = 0 then
+		do while true
+			FETCH lc_rif_iva INTO :ls_cod, :ls_vec, :ls_new, :ls_nat, :ldc_a ;
+			if sqlca.sqlcode <> 0 then exit
+			if isnull(ls_cod) then ls_cod = ""
+			if isnull(ls_vec) then ls_vec = ""
+			if isnull(ls_new) then ls_new = ""
+			if isnull(ls_nat) then ls_nat = ""
+			if isnull(ldc_a) then ldc_a = 0
+			ll_nc ++
+			ls_c_cod[ll_nc] = ls_cod
+			ls_c_vec[ll_nc] = ls_vec
+			ls_c_new[ll_nc] = ls_new
+			ls_c_na[ll_nc] = ls_nat
+			ldc_c_al[ll_nc] = ldc_a
+		loop
+		CLOSE lc_rif_iva ;
+		if ll_nc > 0 then lb_db = true
+	end if
+end if
+
+ll_contr = 0
+for ll_i = 1 to ll_n
+	ls_rif = as_rif[ll_i]
+	ls_na = as_na[ll_i]
+	ldc_al = adc_al[ll_i]
+	if isnull(ls_rif) then ls_rif = ""
+	if isnull(ls_na) then ls_na = ""
+	if isnull(ldc_al) then ldc_al = 0
+	ls_rif = trim(ls_rif)
+	ls_na = trim(ls_na)
+	ls_cosa = as_prefisso + "riepilogo " + string(ldc_al, "0.00") + "%"
+	if ls_na <> "" then ls_cosa += " " + ls_na
+
+	if ls_rif = "" then
+		if ls_na <> "" then of_avviso(ls_cosa + ": manca il riferimento normativo (operazione senza IVA).")
+		continue
+	end if
+
+	//fino al 31/12/2026: il testo unico non vale ancora
+	if not lb_2027 then
+		if pos(ls_rif, "10/2026") > 0 then
+			of_avviso(ls_cosa + ": fattura del " + string(adt_data, "dd/mm/yyyy") + " con il riferimento del testo unico IVA, che vale dal 01/01/2027 (" + ls_rif + ").")
+		end if
+		ll_contr ++
+		continue
+	end if
+
+	//dal 01/01/2027, col codice IVA del documento
+	li_esito = 0
+	ls_trovati = ""
+	ls_esito_cod = ""
+	ls_esito_new = ""
+	if lb_db then
+		for ll_j = 1 to ll_nc
+			if ldc_c_al[ll_j] <> ldc_al or ls_c_na[ll_j] <> ls_na then continue
+			if ls_trovati <> "" then ls_trovati += ", "
+			ls_trovati += ls_c_cod[ll_j]
+			if ls_c_new[ll_j] <> "" and ls_c_new[ll_j] = ls_rif then
+				li_esito = 1
+				ls_esito_cod = ls_c_cod[ll_j]
+				exit
+			end if
+			if ls_c_new[ll_j] = "" and ls_c_vec[ll_j] = ls_rif then
+				if li_esito = 0 or li_esito = 4 then
+					li_esito = 2
+					ls_esito_cod = ls_c_cod[ll_j]
+				end if
+			elseif ls_c_vec[ll_j] = ls_rif then
+				if li_esito = 0 or li_esito = 4 then
+					li_esito = 3
+					ls_esito_cod = ls_c_cod[ll_j]
+					ls_esito_new = ls_c_new[ll_j]
+				end if
+			elseif li_esito = 0 then
+				li_esito = 4
+				ls_esito_cod = ls_c_cod[ll_j]
+				ls_esito_new = ls_c_new[ll_j]
+			end if
+		next
+	end if
+
+	choose case li_esito
+		case 1
+			//testo giusto: resta da vedere che il testo 2027 nella tabella IVA non citi ancora le norme vecchie
+			if of_rif_vecchio(ls_rif) then
+				of_avviso(ls_cosa + ": il testo 2027 del codice IVA " + ls_esito_cod + " nella tabella IVA cita ancora la norma vecchia (" + ls_rif + ").")
+			end if
+		case 2
+			//codice senza testo 2027: f_crea_fat_e ha usato quello fino al 2026 (con Natura lo ha chiesto)
+			if ls_na <> "" then
+				of_avviso(ls_cosa + ": il codice IVA " + ls_esito_cod + " non ha il testo 2027 nella tabella IVA (IVA_DES_2027): nel file c'e' il riferimento fino al 2026 (" + ls_rif + ").")
+			end if
+		case 3
+			of_avviso(ls_cosa + ": nel file c'e' il riferimento fino al 2026 del codice IVA " + ls_esito_cod + " (" + ls_rif + ") invece di quello del testo unico (" + ls_esito_new + ").")
+		case 4
+			if ls_esito_new <> "" then
+				of_avviso(ls_cosa + ": il riferimento normativo (" + ls_rif + ") non e' quello del codice IVA " + ls_trovati + " nella tabella IVA (" + ls_esito_new + ").")
+			else
+				of_avviso(ls_cosa + ": il riferimento normativo (" + ls_rif + ") non e' quello del codice IVA " + ls_trovati + " nella tabella IVA.")
+			end if
+		case else
+			//codice IVA non trovato: si guarda solo il testo
+			if ls_na <> "" and of_rif_vecchio(ls_rif) then
+				of_avviso(ls_cosa + ": fattura del " + string(adt_data, "dd/mm/yyyy") + " con il riferimento normativo fino al 2026 (" + ls_rif + "): dal 01/01/2027 vale il testo unico IVA (D.Lgs. 10/2026).")
+			end if
+	end choose
+	ll_contr ++
+next
+
+if ll_contr > 0 then
+	if not lb_2027 then
+		of_info(as_prefisso + "riferimento normativo: " + string(ll_contr) + " riepiloghi, nessun testo unico IVA prima del 2027.")
+	elseif lb_db then
+		of_info(as_prefisso + "riferimento normativo: " + string(ll_contr) + " riepiloghi confrontati con il testo 2027 dei codici IVA del documento (tabella IVA).")
+	else
+		of_info(as_prefisso + "riferimento normativo: " + string(ll_contr) + " riepiloghi, controllato solo il testo (codici IVA del documento non letti dal database).")
+	end if
+end if
+end subroutine
+
+private function boolean of_rif_vecchio (string as_rif);//20261221 il riferimento normativo cita le norme sostituite dal testo unico IVA (e non il D.Lgs. 10/2026)?
+string ls_r
+
+if isnull(as_rif) then return false
+ls_r = upper(as_rif)
+if pos(ls_r, "10/2026") > 0 then return false
+if pos(ls_r, "633/7") > 0 then return true    //DPR 633/72
+if pos(ls_r, "633/19") > 0 then return true   //DPR 633/1972
+if pos(ls_r, "DPR 633") > 0 then return true
+if pos(ls_r, "D.P.R. 633") > 0 then return true
+if pos(ls_r, "331/93") > 0 then return true   //DL 331/93
+if pos(ls_r, "331/1993") > 0 then return true
+if pos(ls_r, "190/2014") > 0 then return true //forfettario L. 190/2014
+if pos(ls_r, "190/14") > 0 then return true
+return false
+end function
 
 on n_controlla_fat_e.create
 call super::create

@@ -13,7 +13,7 @@ global type w_mdi from w_base
 integer x = 73
 integer y = 36
 integer height = 1956
-string title = "Sultak"
+string title = "Sultak2025"
 string menuname = "menu_mn"
 boolean hscrollbar = true
 boolean vscrollbar = true
@@ -131,7 +131,7 @@ end if
 //20260904 deve essere sempre visibile A QUALE database si e' connessi e da quale
 //ini e' stato deciso: senza, un ini sbagliato non si nota fino all'errore SQL.
 if sqlca.sqlcode = 0 then
-	this.title = "SULTAK - DB: "+ls_odbc_destinazione+"  ("+sqlca.DBMS+" - ini: "+sl_file_ini+")"
+	this.title = "SULTAK2025 - DB: "+ls_odbc_destinazione+"  ("+sqlca.DBMS+" - ini: "+sl_file_ini+")"
 end if
 //
 //select id_utente
@@ -175,7 +175,7 @@ from dba.utente
 where utente=:sultak.is_uid and pwd=:sultak.is_pwd
 ;
 if ll_id_utente>0 then
-	title="SULTAK Il SuperVeloce - DB: "+ sultak.is_db
+	title="SULTAK2025 Il SuperVeloce - DB: "+ sultak.is_db
 	select controllo_scadenze
 	into :ls_controlla
 	from dba.val_base;

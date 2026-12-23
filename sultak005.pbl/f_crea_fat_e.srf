@@ -43,6 +43,7 @@ string ls_tipo_doc, ls_divisa, ls_data, ls_num_fattura, ls_tipo_ritenuta, ls_imp
 string ls_rif_norm_2027, ls_natura_2027, ls_cod_2027, ls_vecchio_2027, ls_msg_2027 //20261201 testo unico IVA
 integer li_sqlcode_2027
 long ll_id_iva_2027
+long li_num_riga_max //20261221 rdoc_numero piu alto del documento, per il numero delle spese (bollo)
 string ls_tipo_cassa, ls_alcassa, ls_imp_contr_cassa, ls_imponibile_cassa, ls_aliq_iva[], ls_ritenuta[], ls_natura[], ls_tipo_maggiorazione[], ls_perc_maggiorazione[], ls_importo_maggiorazione[]
 string ls_imp_tot_documento, ls_arrotondamento, ls_causale, ls_art_73, ls_rif_linea_doc, ls_id_doc, ls_data_doc, ls_num_item, ls_cod_commessa, ls_cod_CUP, ls_cod_CIG
 string ls_dati_contratto, ls_dati_convenzione, ls_dati_ricezione, ls_fat_collegate, ls_rif_fase
@@ -725,7 +726,15 @@ if i < 1 then
 	destroy ds_spese
 	return ""
 end if
-li_num_linea=integer(ls_num_linea[i])
+//20261221 numero piu alto + 1, non quello dell ultima riga: se le righe non sono in ordine il numero e' gia' usato
+li_num_linea=0
+for d=1 to i
+	if integer(ls_num_linea[d]) > li_num_linea then li_num_linea=integer(ls_num_linea[d])
+next
+//e mai sotto il numero di riga piu alto del documento: le righe a importo 0 o della cassa previdenziale non vanno nell XML ma il numero esiste
+li_num_riga_max=0
+select max(rdoc_numero) into :li_num_riga_max from dba.rdoc where rdoc_doc_id=:al_id_doc;
+if sqlca.sqlcode=0 and li_num_riga_max>li_num_linea then li_num_linea=li_num_riga_max
 li_righe_spese=ds_spese.retrieve(al_id_doc)
 
 if li_righe_spese>0 then

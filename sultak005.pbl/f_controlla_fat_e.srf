@@ -8,7 +8,7 @@ end prototypes
 global function integer f_controlla_fat_e (string as_file, long al_id_doc, boolean ab_invio);//20261215 controlla un file XML di fattura elettronica (n_controlla_fat_e: schema ufficiale e conti dello SdI)
 //e mostra il risultato.
 //ab_invio = true: chiamata da f_crea_fat_e prima di preparare la mail. Con errori chiede se proseguire (default No),
-//con soli avvisi li mostra, se e' tutto a posto non dice niente.
+//con soli avvisi li mostra, se e' tutto a posto mostra i controlli fatti (dal 21/12/2026, prima non diceva niente).
 //ab_invio = false: controllo a richiesta (pulsante Controlla XML): mostra sempre il risultato.
 //al_id_doc = documento della fattura, 0 = da cercare per numero, data e tipo documento.
 //Ritorna 1 = si puo' proseguire, 0 = fermarsi.
@@ -28,7 +28,8 @@ if lnv.ii_errori > 0 then
 elseif lnv.ii_avvisi > 0 then
 	messagebox("Controllo fattura elettronica: avvisi", ls_txt, Exclamation!)
 else
-	if not ab_invio then messagebox("Controllo fattura elettronica: tutto a posto", ls_txt, Information!)
+	//20261221 anche dalla F.E. si mostra il rapporto quando e' tutto a posto (si vedono i controlli fatti)
+	messagebox("Controllo fattura elettronica: tutto a posto", ls_txt, Information!)
 end if
 destroy lnv
 return li_ret
