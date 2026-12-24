@@ -1147,6 +1147,8 @@ long ll_riga_dati, ll_riga_testa, ll_dest_ok, ll_dest_scartati, ll_porta
 datetime ldt_data_ora_invio
 SMTPClient lnv_smtp
 
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
 SetPointer(HourGlass!)
 if isnull(is_tipo_ae) then is_tipo_ae = ""
 dw_1.accepttext()

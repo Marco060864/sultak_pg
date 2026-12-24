@@ -1,0 +1,26 @@
+﻿global type f_sola_consultazione from function_object
+end type
+
+forward prototypes
+global function boolean f_sola_consultazione (boolean ab_avvisa)
+end prototypes
+
+global function boolean f_sola_consultazione (boolean ab_avvisa);//20261224 true = licenza non valida: si cerca e si stampa ma non si salva (lo decide f_verifica_licenza).
+//Va chiamata prima di ogni scrittura sul database. ab_avvisa = true mostra il motivo.
+//Un salvataggio puo' passare da piu' dw: entro 3 secondi l avviso non si ripete.
+boolean lb_mostra
+
+if not sqlca.ib_sola_consultazione then return false
+if ab_avvisa then
+	lb_mostra = true
+	if sqlca.il_ora_avviso > 0 then
+		if abs(cpu() - sqlca.il_ora_avviso) < 3000 then lb_mostra = false
+	end if
+	if lb_mostra then
+		messagebox("Licenza", sqlca.is_motivo_licenza + "~r~n~r~n" + &
+			"Il programma e' in sola consultazione: si puo' cercare e stampare, ma non salvare.", Exclamation!)
+		sqlca.il_ora_avviso = cpu()
+	end if
+end if
+return true
+end function

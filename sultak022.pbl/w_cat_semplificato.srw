@@ -722,7 +722,9 @@ string facename = "Arial"
 string text = "Salva come lista"
 end type
 
-event clicked;integer i
+event clicked;//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
+integer i
 long ll_id_lista, ll_id_art
 string ls_codice_lista
 datastore ds_lista_figlio, ds_lista

@@ -40,6 +40,7 @@ OBJ:C:\dati\sultak2025\sultak099.pbl,w_sel_date,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,w_sel_visite,w
 OBJ:C:\dati\sultak2025\sultak022.pbl,s_dw_risultati,s
 OBJ:C:\dati\sultak2025\sultak.pbl,w_logo,w
+OBJ:C:\dati\sultak2025\sultak011.pbl,n_winhttp,u
 OBJ:C:\dati\sultak2025\sultak999.pbl,udw_stampa,u
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_registro_gd,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_iva_gd,w
@@ -131,6 +132,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_dich_int_gd,w
 OBJ:C:\dati\sultak2025\sultak040.pbl,d_taglia_gd,d
 OBJ:C:\dati\sultak2025\sultak005.pbl,f_trova_data_inizio_saldi,f
 OBJ:C:\dati\sultak2025\sultak005.pbl,pbdom_processinginstruction,u
+OBJ:C:\dati\sultak2025\sultak010.pbl,f_sola_consultazione,f
 OBJ:C:\dati\sultak2025\sultak030.pbl,d_pnota_tb,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_lingua_gd,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_trasporto_gd,w
@@ -195,6 +197,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_metallo_gd,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,s_partita_oro,s
 OBJ:C:\dati\sultak2025\sultak010.pbl,d_sel_doc,d
 OBJ:C:\dati\sultak2025\sultak003.pbl,d_oggetto_gd,d
+OBJ:C:\dati\sultak2025\sultak010.pbl,f_verifica_licenza,f
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_tipo_registro_gd,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_magazzino_gd,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_vedi_riga_derivata,d
@@ -485,3 +488,4 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_sottomastro_gd,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,w_scarichi_partite_rpt,w
 OBJ:C:\dati\sultak2025\sultak007.pbl,d_vedi_riga_partita,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_sql_agg_gd,w
+OBJ:C:\dati\sultak2025\sultak010.pbl,f_versione_programma,f

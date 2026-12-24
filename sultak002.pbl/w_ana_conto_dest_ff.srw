@@ -448,6 +448,8 @@ if li_riga_corrente_conto>0 then
 	ll_id_conto=tab_1.tabpage_1.dw_2.getitemnumber(li_riga_corrente_conto, "conto_id")
 	if isnull(ll_id_conto) then
 		this.deleterow(al_riga)
+		//20261224 licenza non valida: sola consultazione
+		if f_sola_consultazione(true) then return
 		cb_salva.triggerevent(clicked!)
 		this.trigger event ue_insert(0)
 	else
@@ -482,6 +484,8 @@ if i_dw_corrente=tab_1.tabpage_1.dw_1 then
 		ldw_status=i_dw_corrente.getitemstatus(1,0, primary!)
 		if ldw_status<>NotModified!	then
 			if messagebox("Attenzione!", "Vuoi salvare il record modificato o no?", stopsign!, yesno!)=1 then
+				//20261224 licenza non valida: sola consultazione
+				if f_sola_consultazione(true) then return
 				i_dw_corrente.update()
 			end if
 		end if
@@ -496,6 +500,8 @@ else
 	if ll_riga>0 then
 		ll_id=tab_1.tabpage_1.dw_1.getitemnumber(ll_riga, 1)
 		if isnull(ll_id)  then
+			//20261224 licenza non valida: sola consultazione
+			if f_sola_consultazione(true) then return
 			if messagebox("Attenzione!", "Non è stata salvata la ragione sociale (finestra a SX)"+&
 				" Se vuoi salvarla adesso scegli sì. altrimenti con No annulla l'inserimento.", stopsign!, yesno!)=1 then
 				

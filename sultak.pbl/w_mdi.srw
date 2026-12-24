@@ -231,6 +231,8 @@ if ls_controllo= 'S' then
 	open(w_utente_ff)
 	controlla_utente()
 end if
+//20261224 licenza e versione nuova dal sito; se non vale, sola consultazione. Post: prima si apre la finestra
+post f_verifica_licenza()
 
 
 

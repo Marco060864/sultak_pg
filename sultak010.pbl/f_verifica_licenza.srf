@@ -1,0 +1,211 @@
+﻿global type f_verifica_licenza from function_object
+end type
+
+forward prototypes
+global function integer f_verifica_licenza ()
+end prototypes
+
+global function integer f_verifica_licenza ();//20261224 all apertura chiede al sito se la licenza e' valida e se c'e' una versione nuova.
+//Se la licenza non vale mette il programma in sola consultazione (sqlca.ib_sola_consultazione, f_sola_consultazione).
+//Chiave e ultima risposta del sito stanno nel database, tabella dba.licenza (script 26_12), una riga sola.
+//Chiave mancante = licenza non valida. Data dell ultima verifica mancante = verifica scaduta.
+//Al sito vanno chiave, codice cliente (azienda.id_cod), programma e versione: niente nome ne partita IVA.
+//Sito o internet fermi: vale l ultima risposta buona fino a 10 giorni, ricontando la scadenza.
+//Ritorna 1 = risposta dal sito, 0 = database non collegato, -1 = manca chiave o codice, o sito non raggiunto.
+constant string URL = "https://www.nonviolenza.com/licenze/verifica.php"
+constant long GIORNI_SENZA_SITO = 10
+constant long GIORNI_TOLLERANZA = 10
+n_winhttp lnv_http
+blob lblob_dati, lblob_risp
+string ls_chiave, ls_risp, ls_riga, ls_nome, ls_valore, ls_oggi, ls_data_ok, ls_ultimo
+string ls_esito, ls_scadenza, ls_nuova, ls_versione, ls_novita, ls_script, ls_scad_it, ls_testo
+string ls_esito_db, ls_scadenza_db
+long ll_pos, ll_uguale, ll_giorni, ll_id_cod, ll_n
+integer li_ret
+boolean lb_sempre, lb_blocca
+
+//chiamata con post dall open di w_mdi: se intanto la finestra si e' chiusa non serve piu'
+if not isvalid(w_mdi) then return 0
+sqlca.ib_sola_consultazione = false
+sqlca.is_motivo_licenza = ""
+sqlca.il_ora_avviso = 0
+
+//senza collegamento al database lo ha gia' detto wf_carica_db
+ll_n = 0
+select count(*) into :ll_n from dba.azienda;
+if sqlca.sqlcode < 0 then return 0
+
+ll_id_cod = 0
+select min(id_cod) into :ll_id_cod from dba.azienda;
+if sqlca.sqlcode < 0 then
+	sqlca.is_motivo_licenza = "Nel database manca il codice cliente (script 26_12). Contattare l'assistenza."
+	sqlca.ib_sola_consultazione = true
+	f_sola_consultazione(true)
+	return -1
+end if
+if isnull(ll_id_cod) then ll_id_cod = 0
+
+ls_chiave = ""
+ls_data_ok = ""
+ls_esito_db = ""
+ls_scadenza_db = ""
+ls_ultimo = ""
+select chiave, data_ok, esito, scadenza, ultimo_avviso
+into :ls_chiave, :ls_data_ok, :ls_esito_db, :ls_scadenza_db, :ls_ultimo
+from dba.licenza
+where id_licenza = 1;
+if sqlca.sqlcode < 0 then
+	sqlca.is_motivo_licenza = "Nel database manca la tabella della licenza (script 26_12). Contattare l'assistenza."
+	sqlca.ib_sola_consultazione = true
+	f_sola_consultazione(true)
+	return -1
+end if
+if isnull(ls_chiave) then ls_chiave = ""
+if isnull(ls_data_ok) then ls_data_ok = ""
+if isnull(ls_esito_db) then ls_esito_db = ""
+if isnull(ls_scadenza_db) then ls_scadenza_db = ""
+if isnull(ls_ultimo) then ls_ultimo = ""
+ls_chiave = upper(trim(ls_chiave))
+if len(ls_chiave) <> 32 or not match(ls_chiave, "^[0-9A-F]+$") then
+	sqlca.is_motivo_licenza = "La chiave della licenza manca o non e' scritta bene. Contattare l'assistenza."
+	sqlca.ib_sola_consultazione = true
+	f_sola_consultazione(true)
+	return -1
+end if
+
+if ll_id_cod <= 0 then
+	sqlca.is_motivo_licenza = "Manca il codice cliente della licenza. Contattare l'assistenza."
+	sqlca.ib_sola_consultazione = true
+	f_sola_consultazione(true)
+	return -1
+end if
+
+setpointer(HourGlass!)
+ls_oggi = string(today(), "yyyy-mm-dd")
+lblob_dati = blob("chiave=" + ls_chiave + "&codice=" + string(ll_id_cod) + "&programma=SULTAK2025&versione=" + f_versione_programma(), EncodingUTF8!)
+//millisecondi: nome del sito, collegamento, invio, risposta
+lnv_http.settimeouts(3000, 3000, 3000, 5000)
+if lnv_http.posturl(URL, lblob_dati, "application/x-www-form-urlencoded", lblob_risp) > 0 then
+	ls_risp = string(lblob_risp, EncodingUTF8!)
+end if
+if isnull(ls_risp) then ls_risp = ""
+
+//risposta: una riga campo=valore per ogni dato
+do while len(ls_risp) > 0
+	ll_pos = pos(ls_risp, "~r~n")
+	if ll_pos > 0 then
+		ls_riga = left(ls_risp, ll_pos - 1)
+		ls_risp = mid(ls_risp, ll_pos + 2)
+	else
+		ls_riga = ls_risp
+		ls_risp = ""
+	end if
+	ll_uguale = pos(ls_riga, "=")
+	if ll_uguale > 1 then
+		ls_nome = left(ls_riga, ll_uguale - 1)
+		ls_valore = trim(mid(ls_riga, ll_uguale + 1))
+		choose case ls_nome
+			case "esito"
+				ls_esito = ls_valore
+			case "scadenza"
+				ls_scadenza = ls_valore
+			case "nuova"
+				ls_nuova = ls_valore
+			case "versione"
+				ls_versione = ls_valore
+			case "novita"
+				ls_novita = ls_valore
+			case "script_sql"
+				ls_script = ls_valore
+		end choose
+	end if
+loop
+
+choose case ls_esito
+	case "OK", "PREAVVISO", "TOLLERANZA", "CONSULTAZIONE", "SCONOSCIUTA"
+		li_ret = 1
+		//risposta buona: la salvo per quando il sito non risponde (solo se cambia qualcosa)
+		if ls_data_ok <> ls_oggi or ls_esito_db <> ls_esito or ls_scadenza_db <> ls_scadenza then
+			update dba.licenza
+			set data_ok = :ls_oggi, esito = :ls_esito, scadenza = :ls_scadenza
+			where id_licenza = 1;
+			if sqlca.sqlcode = 0 then
+				commit;
+			else
+				rollback;
+			end if
+		end if
+	case else
+		//nessuna risposta, errore del sito o pagina che non e' la nostra
+		li_ret = -1
+		ls_nuova = ""
+		ls_esito = ls_esito_db
+		ls_scadenza = ls_scadenza_db
+		ll_giorni = -999
+		if len(ls_data_ok) = 10 then
+			ll_giorni = daysafter(date(integer(left(ls_data_ok, 4)), integer(mid(ls_data_ok, 6, 2)), integer(right(ls_data_ok, 2))), today())
+		end if
+		//mai verificata, data tolta o nel futuro (1 giorno di margine per l orologio), oppure troppo vecchia
+		if ll_giorni < -1 or ll_giorni > GIORNI_SENZA_SITO or ls_esito = "" then
+			ls_testo = "Non e' possibile verificare la licenza: controllare il collegamento a internet o contattare l'assistenza."
+			lb_blocca = true
+		elseif len(ls_scadenza) = 10 and (ls_esito = "OK" or ls_esito = "PREAVVISO" or ls_esito = "TOLLERANZA") then
+			//la scadenza puo' essere passata dopo l ultima risposta del sito
+			ll_giorni = daysafter(date(integer(left(ls_scadenza, 4)), integer(mid(ls_scadenza, 6, 2)), integer(right(ls_scadenza, 2))), today())
+			if ll_giorni > GIORNI_TOLLERANZA then
+				ls_esito = "CONSULTAZIONE"
+			elseif ll_giorni > 0 then
+				ls_esito = "TOLLERANZA"
+			end if
+		end if
+end choose
+
+if len(ls_scadenza) = 10 then ls_scad_it = right(ls_scadenza, 2) + "/" + mid(ls_scadenza, 6, 2) + "/" + left(ls_scadenza, 4)
+
+if ls_testo = "" then
+	choose case ls_esito
+		case "PREAVVISO"
+			ls_testo = "La licenza scade il " + ls_scad_it + "."
+		case "TOLLERANZA"
+			ls_testo = "La licenza e' scaduta il " + ls_scad_it + ". Contattare l'assistenza per il rinnovo."
+			lb_sempre = true
+		case "CONSULTAZIONE"
+			ls_testo = "La licenza non e' attiva (scadenza " + ls_scad_it + "). Contattare l'assistenza per il rinnovo."
+			lb_blocca = true
+		case "SCONOSCIUTA"
+			ls_testo = "Chiave e codice cliente della licenza non risultano registrati. Contattare l'assistenza."
+			lb_blocca = true
+	end choose
+end if
+
+if lb_blocca then
+	sqlca.is_motivo_licenza = ls_testo
+	sqlca.ib_sola_consultazione = true
+	f_sola_consultazione(true)
+	return li_ret
+end if
+
+if ls_nuova = "S" then
+	if ls_testo <> "" then ls_testo = ls_testo + "~r~n~r~n"
+	ls_testo = ls_testo + "E' disponibile la versione " + ls_versione + " (in uso: " + f_versione_programma() + ")."
+	if ls_novita <> "" then ls_testo = ls_testo + "~r~n" + ls_novita
+	if ls_script <> "" then ls_testo = ls_testo + "~r~nPrima di aggiornare va eseguito lo script " + ls_script + "."
+	ls_testo = ls_testo + "~r~nPer aggiornare contattare l'assistenza."
+end if
+
+if ls_testo = "" then return li_ret
+//licenza scaduta da poco: avviso a ogni apertura. Preavviso e versione nuova: uno al giorno per database
+if lb_sempre then
+	messagebox("Licenza", ls_testo, Exclamation!)
+	return li_ret
+end if
+if ls_ultimo = ls_oggi then return li_ret
+update dba.licenza set ultimo_avviso = :ls_oggi where id_licenza = 1;
+if sqlca.sqlcode = 0 then
+	commit;
+else
+	rollback;
+end if
+messagebox("Sultak2025", ls_testo, Information!)
+return li_ret
+end function

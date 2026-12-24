@@ -12,6 +12,8 @@ pbdom_doctype pbdom_doctype_1
 pbdom_element pbdom_elem_1
 pbdom_element pbdom_elem_root
 
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return ""
 pbdom_bldr = Create PBDOM_Builder
 //long ll_id_reg_pd, ll_id_reg_pd_old=0, ll_id_ana, ll_id_ana_OLD=0
 //integer li_pos, i, li_pos_1, li_pos_2, a

@@ -299,7 +299,9 @@ string facename = "Arial"
 string text = "Importa"
 end type
 
-event clicked;long ll_id_guida, ll_id_mag, ll_id_reg_mod, ll_id_locazione, ll_id_causale, ll_id_esercizio, ll_id_reg
+event clicked;//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
+long ll_id_guida, ll_id_mag, ll_id_reg_mod, ll_id_locazione, ll_id_causale, ll_id_esercizio, ll_id_reg
 date ldt_data_odierna, ldt_data_doc
 string ls_tipo_registro, ls_numero, ls_tipo_reg, ls_tipo_num_registro,ls_des, ls_metallo, ls_um, ls_um_tipo
 long ll_null, ll_righe, ll_id_art, ll_id_doc,ll_num_prog_esistente, ll_id_sog_intestatario, ll_num_prog,ll_riga_inserita, ll_id_cat_codifica

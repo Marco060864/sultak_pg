@@ -132,7 +132,9 @@ string facename = "Arial"
 string text = "Mem. Foto"
 end type
 
-event clicked;long i, ll_righe, ll_id_art, ll_riga_trovata, ll_righe_lista
+event clicked;//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
+long i, ll_righe, ll_id_art, ll_riga_trovata, ll_righe_lista
 string ls_cod_art, ls_st_in_catalogo
 datastore ds_foto, ds_lista_figlio
 boolean lb_aggiorna

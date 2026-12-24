@@ -645,6 +645,8 @@ string ls_tipo_reg, ls_numero, ls_tipo_num_registro, ls_des, ls_um_tipo, ls_cod_
 integer i, li_num_registro, li_pos
 decimal ldc_fino, ldc_calo, ldc_coef_calo, ldc_prezzo, ldc_pezzi
 
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
 setnull(ll_null)
 if not ib_letto then
 	messagebox("Attenzione!", "Aprire prima il file .nita.")

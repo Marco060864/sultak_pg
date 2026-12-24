@@ -55,6 +55,8 @@ end if
 end event
 
 event type integer ue_update();integer li_ret
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return -1
 //, li_ret2, li_ret3
 
 accepttext()

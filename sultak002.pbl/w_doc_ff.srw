@@ -1191,6 +1191,11 @@ integer rtncode
 			tab_1.tabpage_2.dw_2.SetItem(al_riga,"rdoc_art_id", ll_id_art_locale)
 			
 		else //l'articolo non esiste occorre inserirlo
+			//20261224 licenza non valida: sola consultazione
+			if f_sola_consultazione(true) then
+				destroy ds_art
+				return 0
+			end if
 			ds_art.reset()
 			ds_art.insertrow(1)
 			ds_art.setitem(1, "art_codice", as_codice)
@@ -1273,7 +1278,9 @@ select attiva_partite, data_inizio_saldi, partite_a_legato
 into :ls_test, :ldt_da_data, :ls_partita_a_legato
 from dba.val_base
 ;
+//20261224 licenza non valida: sola consultazione
 if ls_test='S' then
+	if f_sola_consultazione(true) then return
 	//controllo se la causale prevede gestione partita oro (segno caus_c_s='S')
 	ll_id_caus=tab_1.tabpage_2.dw_2.getitemnumber(al_row, "causale_id")
 	select caus_c_s, caus_partita
@@ -1684,6 +1691,8 @@ DECLARE cur_dup_righe CURSOR FOR
 	WHERE rdoc_doc_id = :ll_id_old
 	ORDER BY rdoc_numero, rdoc_id;
 
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return 0
 if tab_1.tabpage_1.dw_1.rowcount() < 1 then return 0
 ll_id_old = tab_1.tabpage_1.dw_1.getitemnumber(1, "doc_id")
 if isnull(ll_id_old) or ll_id_old <= 0 then
@@ -1931,6 +1940,8 @@ ls_codice = "STORNO_ANT"
 setnull(ll_id_art)
 select art_id into :ll_id_art from dba.art where art_codice = :ls_codice ;
 if ll_id_art > 0 then return ll_id_art
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return 0
 
 setnull(ll_um_id)
 select min(um_id) into :ll_um_id from dba.u_misura where um_tipo = 'N' ;
@@ -2827,7 +2838,9 @@ string facename = "Arial"
 string text = "Canc. Doc."
 end type
 
-event clicked;if dw_1.getrow()>0 then
+event clicked;//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
+if dw_1.getrow()>0 then
 	if messagebox("Attenzione!", "Vuoi davvero cancellare irreversibilmente il documento?", stopsign!, yesno!)=1 then
 		dw_1.trigger event ue_delete(0)
 		dw_1.trigger event ue_update()

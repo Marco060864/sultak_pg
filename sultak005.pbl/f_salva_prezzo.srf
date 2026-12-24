@@ -6,6 +6,8 @@ global function integer f_salva_prezzo (long al_vali_id, long al_art_id, decimal
 end prototypes
 
 global function integer f_salva_prezzo (long al_vali_id, long al_art_id, decimal adc_prezzo, string as_tipo_prezzo);long ll_blocco
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return -1
 
 select ins_manuale
 into :ll_blocco

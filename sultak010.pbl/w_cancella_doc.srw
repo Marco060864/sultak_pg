@@ -230,7 +230,9 @@ string facename = "Arial"
 string text = "Cancella"
 end type
 
-event clicked;integer i, li_ret,a, li_righe, li_ret2
+event clicked;//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
+integer i, li_ret,a, li_righe, li_ret2
 long ll_righe, ll_id_doc
 datastore ds_canc_righe, ds_canc_partite_A, ds_canc_partite_S
 

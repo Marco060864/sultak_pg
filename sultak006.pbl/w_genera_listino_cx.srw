@@ -110,7 +110,9 @@ integer x = 343
 integer y = 1812
 end type
 
-event cb_salva::clicked;long ll_righe, ll_id_art,ll_id_vali_dest, i, ll_test,ll_riga
+event cb_salva::clicked;//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
+long ll_righe, ll_id_art,ll_id_vali_dest, i, ll_test,ll_riga
 decimal ldc_pr_pezzo, ldc_pr_peso
 
 

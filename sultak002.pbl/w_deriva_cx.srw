@@ -41,6 +41,8 @@ public subroutine wf_chiudi_doc (long al_row)
 end prototypes
 
 public subroutine wf_chiudi_riga (long al_row);long ll_id_riga
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
 if messagebox("Attenzione!", "Vuoi davvero evadere forzatamente la riga?", stopsign!, yesno!)=1 then
 	//dw_1.triggerevent("ue_update")
 	ll_id_riga=dw_1.getitemnumber(al_row, "rdoc_rdoc_id")
@@ -135,6 +137,8 @@ public subroutine wf_gestisci_cl (long al_riga);//
 end subroutine
 
 public subroutine wf_chiudi_doc (long al_row);long ll_id_doc
+//20261224 licenza non valida: sola consultazione
+if f_sola_consultazione(true) then return
 if messagebox("Attenzione!", "Vuoi davvero evadere forzatamente il documento intero?", stopsign!, yesno!)=1 then
 	//dw_1.triggerevent("ue_update")
 	ll_id_doc=dw_3.getitemnumber(al_row, "doc_doc_id")
