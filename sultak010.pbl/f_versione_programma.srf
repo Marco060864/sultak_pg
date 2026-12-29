@@ -7,5 +7,5 @@ end prototypes
 
 global function string f_versione_programma ();//20261224 versione del programma, formato aaaa.mm.gg: DA CAMBIARE A OGNI DISTRIBUZIONE.
 //Il sito la confronta con quella della tabella lic_versione (f_verifica_licenza).
-return "2026.12.24"
+return "2026.12.28"
 end function

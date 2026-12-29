@@ -13,11 +13,13 @@ long ll_id_iva
 
 
 if adt_data_doc>= date('2017-03-01') then
+	//20261228 con due dichiarazioni valide insieme il select dava errore e non ne usciva nessuna: vale l'ultima inserita
 	select vs_data, vs_numero, ns_numero, ns_data, id_iva, num_prot_AE, data_pres_ae
 	into :ldt_data, :li_numero, :li_ns_numero, :ldt_ns_data, :ll_id_iva, :ls_num_prot_AE, :ldt_pres_AE
 	from dba.dich_intento
 	where id_conto=:al_id_conto
 	and inizio<=:adt_data_doc and fine>=:adt_data_doc
+	and id_dich_intento=(select max(d2.id_dich_intento) from dba.dich_intento d2 where d2.id_conto=:al_id_conto and d2.inizio<=:adt_data_doc and d2.fine>=:adt_data_doc)
 	;
 
 else

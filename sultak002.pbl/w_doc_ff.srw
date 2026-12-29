@@ -3601,8 +3601,8 @@ destroy(this.dw_2)
 end on
 
 type cbx_1 from checkbox within tabpage_2
-integer x = 3986
-integer y = 1040
+integer x = 3977
+integer y = 916
 integer width = 581
 integer height = 80
 integer textsize = -10
@@ -3774,6 +3774,20 @@ end event
 
 event getfocus;call super::getfocus;dw_8.modify("datawindow.color = 10789024")
 idw_corrente=tab_1.tabpage_2.dw_2
+end event
+
+event buttonclicked;call super::buttonclicked;//20261228 dichiarazione d'intento diversa per una singola riga
+long ll_id_riga
+
+if dwo.name='b_dich_intento' then
+	if row<=0 then return
+	ll_id_riga=getitemnumber(row, "rdoc_id")
+	if isnull(ll_id_riga) or ll_id_riga<=0 then
+		messagebox("Dichiarazione d'intento", "Prima va salvata la riga del documento.", Exclamation!)
+		return
+	end if
+	openwithparm(w_dich_int_riga_pop, ll_id_riga)
+end if
 end event
 
 event clicked;call super::clicked;integer i

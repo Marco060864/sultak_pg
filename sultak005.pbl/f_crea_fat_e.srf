@@ -66,6 +66,11 @@ string ls_id_num_doc_ordine, ls_rif_linea_doc_ordine, ls_data_doc_ordine, ls_num
 string ls_imp_maggiorazione_riga[], ls_aliq_iva_riep[], ls_natura_riep[], ls_arrotondamento_riep[], ls_imposta_riepilogo[], ls_rif_amministrazione_riga[], ls_tipo_um
 string ls_tipo_pagamento,ls_mod_pagamento[], ls_termini_pagamento[], ls_giorni_pagamento[], ls_data_scadenza_pagamento[], ls_imp_pagamento[], ls_cod_uff_postale[], ls_benef_pagamento[]
 string ls_iban_naz,ls_iban_controllo, ls_iban_cin, ls_cod_abi, ls_cod_cab, ls_cc_bancario, ls_iban_committente, ls_file_ok, ls_naz_vettore,ls_azzera[], ls_coef_calo, ls_tit_metallo, ls_sezionale
+string ls_dich_riga[], ls_dich_scrivi[], ls_vuoto[] //20261228 dich. d intento riga per riga
+boolean lb_natura_n35=false //20261228
+long ll_id_dich_riga //20261228
+string ls_prot_dich_riga
+date ld_pres_dich_riga
 date ldt_data_trasporto, ldt_data_scadenza, ldt_data_dich
 datetime ldt_data_ora
 
@@ -697,6 +702,7 @@ for i= 1 to li_righe
 			if lb_doc_nc then
 			ls_dich_intento=""
 			ls_dich_intento= f_dich_intento(ll_id_conto, date(ls_data_fat_collegata[e]))
+			ls_dich_riga[h]=ls_dich_intento //20261228 dich. della fattura collegata a questa riga
 			if upperbound(ls_dich_int)<=0 then
 				ls_dich_int[1]=ls_dich_intento
 			else
@@ -714,8 +720,21 @@ for i= 1 to li_righe
 			end if //20261220 lb_doc_nc
 
 		end if
+		//20261228 dichiarazione d'intento scelta dall'utente su questa riga (w_dich_int_riga_pop): vince su tutte
+		setnull(ll_id_dich_riga)
+		select id_dich_intento into :ll_id_dich_riga from dba.rdoc where rdoc_id=:ll_id_riga_documento;
+		if ll_id_dich_riga>0 then
+			setnull(ls_prot_dich_riga)
+			setnull(ld_pres_dich_riga)
+			select num_prot_ae, data_pres_ae into :ls_prot_dich_riga, :ld_pres_dich_riga from dba.dich_intento where id_dich_intento=:ll_id_dich_riga;
+			if ls_prot_dich_riga> " " and not isnull(ld_pres_dich_riga) then
+				ls_dich_riga[h]=" "+trim(ls_prot_dich_riga)+"@"+string(ld_pres_dich_riga, "yyyy-mm-dd")
+			else
+				messagebox("Attenzione!", "Riga "+ls_num_linea[h]+": la dichiarazione d'intento scelta per la riga non ha il protocollo o la data dell'Agenzia. Il file XML NON e' stato creato.", StopSign!)
+				return ""
+			end if
+		end if
 	end if
-
 next
 
 destroy ds_riga_doc
@@ -1234,6 +1253,10 @@ Xml_str +="<FatturaElettronicaBody>		 ~n"			//2
 		Xml_str +="</DatiGenerali>	 ~n"	//2.1  fine
 		//righe 
 		Xml_str +="<DatiBeniServizi>	~n"		//2.2 
+		//20261228 c e almeno una riga con natura N3.5 (dichiarazione d intento)?
+		for a=1 to upperbound(ls_natura)
+			if ls_natura[a]="N3.5" then lb_natura_n35=true
+		next
 		for a= 1 to upperbound(ls_num_linea)
 			Xml_str +="<DettaglioLinee>	~n"	//2.2.1
 			Xml_str +="<NumeroLinea>"+ls_num_linea[a]+"</NumeroLinea>	~n" //ls_num_linea[a]
@@ -1274,21 +1297,28 @@ Xml_str +="<FatturaElettronicaBody>		 ~n"			//2
 				Xml_str +="</AltriDatiGestionali>	~n"   //2.2.1.16 fine
 			end if
 			//01-01-2022 : cambiano le regole, ora la dich intento va su altri dati gestionali
-			if a=1 then
-				for m=1 to upperbound(ls_dich_int)
-					li_pos=pos(ls_dich_int[m], "@") 
-					if li_pos>0 then
-						Xml_str +="<AltriDatiGestionali>	~n"   //2.2.1.16 
-						Xml_str +="<TipoDato>INTENTO</TipoDato>~n"
-						Xml_str +="<RiferimentoTesto>"+left(ls_dich_int[m], li_pos - 1) +"</RiferimentoTesto>~n"
-						ls_dich_int[m]=right(ls_dich_int[m], len(ls_dich_int[m]) -  li_pos)
-						ldt_data_dich=date(ls_dich_int[m])
-						ls_dich_int[m]=string(ldt_data_dich, "YYYY-MM-DD")
-						 Xml_str +="<RiferimentoData>"+ls_dich_int[m]+"</RiferimentoData>~n"
-						Xml_str +="</AltriDatiGestionali>	~n"   //2.2.1.16 fine
-					end if
-				next
+			//20261228 su OGNI riga con natura N3.5, non piu solo sulla prima (2.2.1.16 e legato alla singola riga).
+			//Nota di credito/debito: la riga prende la dichiarazione della SUA fattura collegata, se c e; altrimenti tutte.
+			//Se nessuna riga ha N3.5 resta come prima: sulla prima riga.
+			ls_dich_scrivi=ls_vuoto
+			if ls_natura[a]="N3.5" or (a=1 and not lb_natura_n35) then ls_dich_scrivi=ls_dich_int
+			if ls_natura[a]="N3.5" and upperbound(ls_dich_riga)>=a then
+				if ls_dich_riga[a]> " " then
+					ls_dich_scrivi=ls_vuoto
+					ls_dich_scrivi[1]=ls_dich_riga[a]
+				end if
 			end if
+			for m=1 to upperbound(ls_dich_scrivi)
+				li_pos=pos(ls_dich_scrivi[m], "@") 
+				if li_pos>0 then
+					ldt_data_dich=date(mid(ls_dich_scrivi[m], li_pos + 1))
+					Xml_str +="<AltriDatiGestionali>	~n"   //2.2.1.16 
+					Xml_str +="<TipoDato>INTENTO</TipoDato>~n"
+					Xml_str +="<RiferimentoTesto>"+left(ls_dich_scrivi[m], li_pos - 1) +"</RiferimentoTesto>~n"
+					Xml_str +="<RiferimentoData>"+string(ldt_data_dich, "YYYY-MM-DD")+"</RiferimentoData>~n"
+					Xml_str +="</AltriDatiGestionali>	~n"   //2.2.1.16 fine
+				end if
+			next
 			Xml_str +="</DettaglioLinee>	~n"	//2.2.1
 		next
 		//giriamo sul castelletto iva del documento

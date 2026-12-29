@@ -1,4 +1,4 @@
-﻿EXE:sultak.exe,..\..\sultak\sultak.pbr,0,0,1,0,C:\Program Files (x86)\Appeon\Common\PowerBuilder\Runtime 25.1.0.6464
+﻿EXE:sultak.exe,..\..\sultak\sultak.pbr,0,1,1,0,C:\Program Files (x86)\Appeon\Common\PowerBuilder\Runtime 25.1.0.6464
 EXT:0
 CMP:0,0,0,2,0,0,1
 COM:FREE CLOSED SOURCE
@@ -62,6 +62,7 @@ OBJ:C:\dati\sultak2025\sultak010.pbl,d_imp_art_csv,d
 OBJ:C:\dati\sultak2025\sultak999.pbl,udw_000,u
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_nazione,d
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_sel_solo_date,d
+OBJ:C:\dati\sultak2025\sultak002.pbl,w_dich_int_riga_pop,w
 OBJ:C:\dati\sultak2025\sultak099.pbl,w_scheda_cl_fo,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_partita_scar_new_ra_gd,d
 OBJ:C:\dati\sultak2025\sultak010.pbl,d_cancella_ana_conto,d
@@ -354,6 +355,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_tipo_registro_gd,w
 OBJ:C:\dati\sultak2025\sultak040.pbl,w_colore_gd,w
 OBJ:C:\dati\sultak2025\sultak003.pbl,d_prog_intervento_tb,d
 OBJ:C:\dati\sultak2025\sultak010.pbl,d_saldo_fiscale_articoli,d
+OBJ:C:\dati\sultak2025\sultak.pbl,w_utente_codice,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_mastro_gd,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_scegli_data_guida_ext,w
 OBJ:C:\dati\sultak2025\sultak010.pbl,w_vedi_errato_registro,w
@@ -455,6 +457,7 @@ OBJ:C:\dati\sultak2025\sultak002.pbl,w_iva_controllo_rpt,w
 OBJ:C:\dati\sultak2025\sultak005.pbl,f_cambia_virgola_in_punto,f
 OBJ:C:\dati\sultak2025\sultak002.pbl,ds_ddt_collegati,d
 OBJ:C:\dati\sultak2025\sultak099.pbl,d_st_riep_metalli,d
+OBJ:C:\dati\sultak2025\sultak.pbl,d_lic_codice_utente,d
 OBJ:C:\dati\sultak2025\sultak002.pbl,w_azienda_ff,w
 OBJ:C:\dati\sultak2025\sultak002.pbl,d_codifica_gd,d
 OBJ:C:\dati\sultak2025\sultak005.pbl,f_recupera_prezzo,f

@@ -210,7 +210,7 @@ end on
 
 event open;time lt_time, lt_time1
 string ls_controllo
-long ll_id_utente
+long ll_id_utente, ll_tab_codici
 //open splash 
 open (w_logo)
 lt_time1=now()
@@ -231,6 +231,9 @@ if ls_controllo= 'S' then
 	open(w_utente_ff)
 	controlla_utente()
 end if
+//20261228 la voce Sistema - Codici licenza clienti si vede solo nel db che ha la tabella codice_licenza (il mio)
+select count(*) into :ll_tab_codici from sys.systable where table_name = 'codice_licenza';
+if sqlca.sqlcode = 0 and ll_tab_codici > 0 then menu_mn.m_sistema.m_codicilicenza.visible = true
 //20261224 licenza e versione nuova dal sito; se non vale, sola consultazione. Post: prima si apre la finestra
 post f_verifica_licenza()
 
