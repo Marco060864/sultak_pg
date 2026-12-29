@@ -6,7 +6,8 @@ end type
 end forward
 
 global type w_iva_gd from w_semplice_gd
-integer width = 4146
+integer width = 5623
+integer height = 2300
 cb_controllo_2027 cb_controllo_2027
 end type
 global w_iva_gd w_iva_gd
@@ -44,7 +45,7 @@ end type
 
 type dw_1 from w_semplice_gd`dw_1 within w_iva_gd
 integer x = 27
-integer width = 4037
+integer width = 5504
 integer height = 912
 string dataobject = "d_iva_gd"
 end type
@@ -78,3 +79,4 @@ end type
 event clicked;call super::clicked;//20261218 testo unico IVA: stampa di controllo dei codici IVA
 open(w_iva_controllo_rpt)
 end event
+

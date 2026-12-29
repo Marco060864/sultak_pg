@@ -175,7 +175,8 @@ from dba.utente
 where utente=:sultak.is_uid and pwd=:sultak.is_pwd
 ;
 if ll_id_utente>0 then
-	title="SULTAK2025 Il SuperVeloce - DB: "+ sultak.is_db
+	//20261229 resta il titolo di wf_carica_db
+	//title="SULTAK2025 Il SuperVeloce - DB: "+ sultak.is_db
 	select controllo_scadenze
 	into :ls_controlla
 	from dba.val_base;
@@ -226,7 +227,8 @@ into :ls_controllo
 from dba.db
 where db = 'sultak'
 ;
-this.title=string(this.classname()) +  " - DB: "+sultak.is_db
+//20261229 il titolo con il nome del db lo scrive gia' wf_carica_db
+//this.title=string(this.classname()) +  " - DB: "+sultak.is_db
 if ls_controllo= 'S' then
 	open(w_utente_ff)
 	controlla_utente()
