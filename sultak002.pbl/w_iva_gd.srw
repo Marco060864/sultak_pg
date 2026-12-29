@@ -25,6 +25,11 @@ call super::destroy
 destroy(this.cb_controllo_2027)
 end on
 
+event resize;call super::resize;//20261229 la stampa di controllo IVA 2027 segue gli altri bottoni, a destra di Stampa
+cb_controllo_2027.x=cb_stampa.x + 285
+cb_controllo_2027.y=cb_stampa.y
+end event
+
 type cb_stampa from w_semplice_gd`cb_stampa within w_iva_gd
 end type
 
