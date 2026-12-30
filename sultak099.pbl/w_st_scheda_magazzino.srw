@@ -13,6 +13,8 @@ type cbx_solo_doc from checkbox within w_st_scheda_magazzino
 end type
 type dw_2 from udw_000 within w_st_scheda_magazzino
 end type
+type cb_strani from commandbutton within w_st_scheda_magazzino
+end type
 end forward
 
 global type w_st_scheda_magazzino from w_stampa
@@ -25,6 +27,7 @@ st_3 st_3
 cbx_righe cbx_righe
 cbx_solo_doc cbx_solo_doc
 dw_2 dw_2
+cb_strani cb_strani
 end type
 global w_st_scheda_magazzino w_st_scheda_magazzino
 
@@ -32,6 +35,76 @@ type variables
 s_sel_stampa is_sel
 
 end variables
+
+forward prototypes
+public function long wf_stampa_strani (integer ai_voce, string as_metallo)
+end prototypes
+
+public function long wf_stampa_strani (integer ai_voce, string as_metallo);//20261230 stampa delle righe con calo dove non dovrebbe esserci: metallo non ancora lavorato (ACLC, ACLF) e conto visione.
+//ai_voce: 5 = metallo non ancora lavorato, 7 = conto visione, 0 = tutte e due; as_metallo vuoto = tutti. Ritorna il numero di righe
+datastore lds_righe
+long ll_i, ll_r
+integer li_voce
+string ls_sez, ls_met, ls_primo
+decimal ldc_coef, ldc_tit, ldc_peso, ldc_calo, ldc_segno
+boolean lb_misti
+
+if dw_1.describe("c_strano.type") <> "compute" then return 0
+lds_righe = create datastore
+lds_righe.dataobject = "d_st_casi_strani"
+for ll_i = 1 to dw_1.rowcount()
+	if dw_1.getitemnumber(ll_i, "c_strano") <> 1 then continue
+	li_voce = dw_1.getitemnumber(ll_i, "c_voce_calo")
+	if ai_voce > 0 and li_voce <> ai_voce then continue
+	ls_met = dw_1.getitemstring(ll_i, "metallo_met_metallo")
+	if isnull(ls_met) then ls_met = ""
+	if as_metallo > "" and ls_met <> as_metallo then continue
+	if ls_primo = "" then ls_primo = ls_met
+	if ls_met <> ls_primo then lb_misti = true
+	ls_sez = "Metallo non ancora lavorato"
+	if li_voce = 7 then ls_sez = "Conto visione"
+	ldc_tit = dw_1.getitemdecimal(ll_i, "titolo_tit_titolo")
+	ldc_coef = dw_1.getitemdecimal(ll_i, "rdoc_rdoc_calo")
+	ldc_calo = dw_1.getitemdecimal(ll_i, "c_calo_riga")
+	ldc_segno = 1
+	if dw_1.getitemstring(ll_i, "causale_caus_mag_fino") = "-" then ldc_segno = -1
+	ldc_peso = dw_1.getitemdecimal(ll_i, "rdoc_non_prezioso")
+	if isnull(ldc_peso) then ldc_peso = 0
+	ldc_peso = (dw_1.getitemdecimal(ll_i, "rdoc_rdoc_peso") - ldc_peso) * ldc_segno
+	ll_r = lds_righe.insertrow(0)
+	lds_righe.setitem(ll_r, "sezione", ls_met + " - " + ls_sez)
+	lds_righe.setitem(ll_r, "tipo_partita", dw_1.getitemstring(ll_i, "causale_caus_codice"))
+	lds_righe.setitem(ll_r, "causale", dw_1.getitemstring(ll_i, "causale_caus_codice"))
+	lds_righe.setitem(ll_r, "rag_soc", left(dw_1.getitemstring(ll_i, "ana_ana_rag_sociale"), 40))
+	lds_righe.setitem(ll_r, "num_doc", dw_1.getitemstring(ll_i, "doc_doc_numero"))
+	lds_righe.setitem(ll_r, "data_doc", dw_1.getitemdate(ll_i, "doc_doc_data"))
+	lds_righe.setitem(ll_r, "num_riga", dw_1.getitemnumber(ll_i, "rdoc_rdoc_numero"))
+	lds_righe.setitem(ll_r, "articolo", dw_1.getitemstring(ll_i, "art_codice"))
+	lds_righe.setitem(ll_r, "metallo", ls_met)
+	lds_righe.setitem(ll_r, "titolo", ldc_tit)
+	lds_righe.setitem(ll_r, "coef_calo", ldc_coef)
+	lds_righe.setitem(ll_r, "legato", ldc_peso)
+	lds_righe.setitem(ll_r, "fino_calo", round(ldc_peso * ldc_coef / 1000, 2))
+	lds_righe.setitem(ll_r, "fino_giusto", round(ldc_peso * ldc_coef / 1000, 2) + ldc_calo)
+	lds_righe.setitem(ll_r, "calo", ldc_calo)
+	lds_righe.setitem(ll_r, "id_documento", dw_1.getitemnumber(ll_i, "doc_doc_id"))
+next
+ll_r = lds_righe.rowcount()
+if ll_r > 0 then
+	ls_sez = "Casi strani: calo dove non dovrebbe esserci"
+	if ai_voce = 5 then ls_sez = "Metallo non ancora lavorato: righe da controllare"
+	if ai_voce = 7 then ls_sez = "Conto visione: righe da controllare"
+	ls_sez += " - Dal " + string(is_sel.s_da_data, "dd/mm/yyyy") + " al " + string(is_sel.s_a_data, "dd/mm/yyyy")
+	if lb_misti then ls_sez += " "  //lo spazio in fondo dice alla stampa di non sommare metalli diversi
+	lds_righe.object.t_titolo.text = ls_sez
+	openwithparm(w_st_casi_strani, lds_righe)
+else
+	messagebox("Stampa casi strani", "Nessuna riga da controllare")
+end if
+destroy lds_righe
+return ll_r
+end function
+
 
 on w_st_scheda_magazzino.create
 int iCurrent
@@ -42,6 +115,7 @@ this.st_3=create st_3
 this.cbx_righe=create cbx_righe
 this.cbx_solo_doc=create cbx_solo_doc
 this.dw_2=create dw_2
+this.cb_strani=create cb_strani
 iCurrent=UpperBound(this.Control)
 this.Control[iCurrent+1]=this.cbx_doc
 this.Control[iCurrent+2]=this.cbx_totali
@@ -49,6 +123,7 @@ this.Control[iCurrent+3]=this.st_3
 this.Control[iCurrent+4]=this.cbx_righe
 this.Control[iCurrent+5]=this.cbx_solo_doc
 this.Control[iCurrent+6]=this.dw_2
+this.Control[iCurrent+7]=this.cb_strani
 end on
 
 on w_st_scheda_magazzino.destroy
@@ -59,6 +134,7 @@ destroy(this.st_3)
 destroy(this.cbx_righe)
 destroy(this.cbx_solo_doc)
 destroy(this.dw_2)
+destroy(this.cb_strani)
 end on
 
 event open;call super::open;date ld_data_inizio
@@ -78,6 +154,7 @@ dw_1.retrieve(is_sel.s_da_data, is_sel.s_a_data, is_sel.s_data_inizio)
 
 dw_2.settransobject(sqlca)
 dw_2.insertrow(1)
+cb_strani.visible = (dw_1.describe("c_strano.type") = "compute")  //20261230 solo nella Scheda
 end event
 
 event close;call super::close;if isvalid(w_doc_ff) then
@@ -158,6 +235,19 @@ end if
 end event
 
 event dw_1::doubleclicked;call super::doubleclicked;long ll_id_doc
+string ls_nome, ls_banda
+
+//20261230 riquadro del calo: doppio click su una voce da controllare = stampa delle sole righe di quel totale
+ls_nome = string(dwo.name)
+if left(ls_nome, 6) = "c_cal_" then
+	ls_banda = getbandatpointer()
+	ll_id_doc = long(mid(ls_banda, pos(ls_banda, "~t") + 1))
+	if ll_id_doc < 1 then return
+	if ll_id_doc > rowcount() then ll_id_doc = rowcount()
+	if ls_nome = "c_cal_t_str" or ls_nome = "c_cal_str" then wf_stampa_strani(5, getitemstring(ll_id_doc, "metallo_met_metallo"))
+	if ls_nome = "c_cal_t_vis" or ls_nome = "c_cal_vis" then wf_stampa_strani(7, getitemstring(ll_id_doc, "metallo_met_metallo"))
+	return
+end if
 
 if row>0 then
 	ll_id_doc=dw_1.getitemnumber(row, "doc_doc_id")
@@ -275,7 +365,11 @@ boolean checked = true
 end type
 
 event clicked;if checked then
-	dw_1.Modify("DataWindow.Trailer.1.Height=308")
+	if dw_1.describe("c_cal_tot.type") = "compute" then  //20261230 sotto i saldi c'e' il riquadro del calo
+		dw_1.Modify("DataWindow.Trailer.1.Height=780")
+	else
+		dw_1.Modify("DataWindow.Trailer.1.Height=308")
+	end if
 else
 	dw_1.Modify("DataWindow.Trailer.1.Height=0")
 end if
@@ -379,3 +473,21 @@ if data> "0" then
 end if
 end event
 
+type cb_strani from commandbutton within w_st_scheda_magazzino
+integer x = 3000
+integer y = 24
+integer width = 560
+integer height = 92
+integer taborder = 170
+boolean bringtotop = true
+integer textsize = -10
+integer weight = 400
+fontcharset fontcharset = ansi!
+fontpitch fontpitch = variable!
+fontfamily fontfamily = swiss!
+string facename = "Arial"
+string text = "Stampa casi strani"
+end type
+
+event clicked;wf_stampa_strani(0, "")  //20261230
+end event
