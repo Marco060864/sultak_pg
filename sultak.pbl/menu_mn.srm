@@ -317,6 +317,8 @@ type m_importaarticolicsv from menu within m_utility
 end type
 type m_chiudipartita from menu within m_utility
 end type
+type m_riportosaldi from menu within m_utility
+end type
 type m_utility from menu within menu_mn
 m_programmazione m_programmazione
 m_modificapbl m_modificapbl
@@ -339,6 +341,7 @@ m_importanitafile m_importanitafile
 m_proponiguidainderivazione m_proponiguidainderivazione
 m_importaarticolicsv m_importaarticolicsv
 m_chiudipartita m_chiudipartita
+m_riportosaldi m_riportosaldi
 end type
 type m_grafica from menu within menu_mn
 end type
@@ -3327,6 +3330,7 @@ m_importanitafile m_importanitafile
 m_proponiguidainderivazione m_proponiguidainderivazione
 m_importaarticolicsv m_importaarticolicsv
 m_chiudipartita m_chiudipartita
+m_riportosaldi m_riportosaldi
 end type
 
 on m_utility.create
@@ -3368,6 +3372,7 @@ this.m_importanitafile=create m_importanitafile
 this.m_proponiguidainderivazione=create m_proponiguidainderivazione
 this.m_importaarticolicsv=create m_importaarticolicsv
 this.m_chiudipartita=create m_chiudipartita
+this.m_riportosaldi=create m_riportosaldi
 this.Item[UpperBound(this.Item)+1]=this.m_programmazione
 this.Item[UpperBound(this.Item)+1]=this.m_modificapbl
 this.Item[UpperBound(this.Item)+1]=this.m_dwdatxt
@@ -3389,6 +3394,7 @@ this.Item[UpperBound(this.Item)+1]=this.m_importanitafile
 this.Item[UpperBound(this.Item)+1]=this.m_proponiguidainderivazione
 this.Item[UpperBound(this.Item)+1]=this.m_importaarticolicsv
 this.Item[UpperBound(this.Item)+1]=this.m_chiudipartita
+this.Item[UpperBound(this.Item)+1]=this.m_riportosaldi
 end on
 
 on m_utility.destroy
@@ -3414,6 +3420,7 @@ destroy(this.m_importanitafile)
 destroy(this.m_proponiguidainderivazione)
 destroy(this.m_importaarticolicsv)
 destroy(this.m_chiudipartita)
+destroy(this.m_riportosaldi)
 end on
 
 type m_programmazione from menu within m_utility
@@ -4149,6 +4156,36 @@ this.bitmapgradient = true
 end on
 
 on m_chiudipartita.destroy
+call super::destroy
+end on
+
+type m_riportosaldi from menu within m_utility
+end type
+
+event clicked;OpenSheet(w_riporto_saldi, w_mdi, 2, Original!)
+end event
+
+on m_riportosaldi.create
+call super::create
+this.text = "Riporto Saldi Inizio Anno"
+this.menutextcolor = 134217735
+this.menubackcolor = 134217732
+this.menuhighlightcolor = 134217741
+this.textsize = 8
+this.weight = 400
+this.facename = "Tahoma"
+this.titlebackcolor = 134217730
+this.bitmapbackcolor = 12632256
+this.menubitmaps = true
+this.titlegradient = true
+this.toolbartextcolor = 134217746
+this.toolbarbackcolor = 67108864
+this.toolbarhighlightcolor = 134217741
+this.toolbargradient = true
+this.bitmapgradient = true
+end on
+
+on m_riportosaldi.destroy
 call super::destroy
 end on
 

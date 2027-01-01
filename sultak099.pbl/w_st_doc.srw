@@ -959,7 +959,7 @@ string text = "Tutta Pg"
 end type
 
 event clicked;string ls_path_stampe, dwsyntax
-date ldt_data_inizio_saldi
+date ldt_data_inizio_saldi, ldt_doc
 
 select dir_stampe, data_inizio_saldi
 	into :ls_path_stampe, :ldt_data_inizio_saldi
@@ -969,6 +969,11 @@ select dir_stampe, data_inizio_saldi
 	elseif ls_path_stampe>'' then
 		ls_path_stampe=ls_path_stampe+'\'
 	end if
+
+//20270101 la data di inizio saldi dipende dalla data del documento
+setnull(ldt_doc)
+select doc_data into :ldt_doc from dba.doc where doc_id = :il_id_doc;
+if not isnull(ldt_doc) then ldt_data_inizio_saldi = f_trova_data_inizio_saldi(ldt_doc)
 
 if checked then
 	dwsyntax = LibraryExport(ls_path_stampe+"sultak100.pbl", is_dw_stampa+"_sum", ExportDataWindow!)

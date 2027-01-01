@@ -238,6 +238,8 @@ select count(*) into :ll_tab_codici from sys.systable where table_name = 'codice
 if sqlca.sqlcode = 0 and ll_tab_codici > 0 then menu_mn.m_sistema.m_codicilicenza.visible = true
 //20261224 licenza e versione nuova dal sito; se non vale, sola consultazione. Post: prima si apre la finestra
 post f_verifica_licenza()
+//20270101 da novembre crea da solo esercizio e registri dell'anno dopo
+post f_crea_esercizio_nuovo(today())
 
 
 

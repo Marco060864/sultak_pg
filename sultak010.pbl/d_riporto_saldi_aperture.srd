@@ -1,0 +1,39 @@
+﻿release 12.5;
+datawindow(units=0 timer_interval=0 color=16777215 processing=1 HTMLDW=no print.documentname="Riporto saldi" print.orientation = 0 print.margin.left = 110 print.margin.right = 110 print.margin.top = 96 print.margin.bottom = 96 print.paper.source = 0 print.paper.size = 0 print.prompt=no print.buttons=no print.preview.buttons=no grid.lines=0 )
+header(height=76 color="536870912" )
+summary(height=0 color="536870912" )
+footer(height=0 color="536870912" )
+detail(height=80 color="536870912" )
+table(column=(type=long updatewhereclause=no name=conto_id dbname="conto_id" )
+ column=(type=char(8) updatewhereclause=no name=conto_codice dbname="conto_codice" )
+ column=(type=char(255) updatewhereclause=no name=rag_soc dbname="rag_soc" )
+ column=(type=long updatewhereclause=no name=met_id dbname="met_id" )
+ column=(type=char(2) updatewhereclause=no name=met_metallo dbname="met_metallo" )
+ column=(type=char(8) updatewhereclause=no name=tipo dbname="tipo" )
+ column=(type=decimal(2) updatewhereclause=no name=saldo dbname="saldo" )
+ column=(type=long updatewhereclause=no name=n_righe dbname="n_righe" )
+ column=(type=long updatewhereclause=no name=n_forn dbname="n_forn" )
+ column=(type=char(1) updatewhereclause=no name=riporta dbname="riporta" )
+ column=(type=char(1) updatewhereclause=no name=verso dbname="verso" )
+ retrieve="SELECT d.doc_conto_id as conto_id, k.conto_codice as conto_codice, a.ana_rag_sociale as rag_soc, t.tit_met_id as met_id, m.met_metallo as met_metallo,
+ isnull(c.caus_partita,'') as tipo, cast(sum((isnull(r.rdoc_peso,0) - isnull(r.rdoc_non_prezioso,0)) * (case when r.rdoc_calo > 0 then r.rdoc_calo else t.tit_titolo end) / 1000 * (case when c.caus_clfo_fino = '-' then -1 else 1 end)) as decimal(18,2)) as saldo, count(*) as n_righe,
+ sum(case when (c.caus_c_s = 'C' and c.caus_clfo_fino = '-') or (c.caus_c_s = 'S' and c.caus_clfo_fino = '+') then 1 else 0 end) as n_forn, 'S' as riporta, '+' as verso
+ FROM dba.rdoc r JOIN dba.doc d ON d.doc_id = r.rdoc_doc_id JOIN dba.causale c ON c.caus_id = r.causale_id JOIN dba.titolo t ON t.tit_id = r.tit_id
+ JOIN dba.metallo m ON m.met_id = t.tit_met_id JOIN dba.conto k ON k.conto_id = d.doc_conto_id LEFT OUTER JOIN dba.ana a ON a.ana_id = k.ana_id
+ WHERE c.caus_clfo_fino in ('+','-') and d.doc_data = :ap_data and d.data_doc_originale is not null and d.doc_num_prog < 0
+ GROUP BY conto_id, conto_codice, rag_soc, met_id, met_metallo, tipo" arguments=(("ap_data", date)) sort="rag_soc A met_metallo A tipo A " )
+text(band=header alignment="2" text="Riporta" border="0" color="33554432" x="9" y="8" height="60" width="230" name=riporta_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=10 alignment="2" tabsequence=10 border="0" color="33554432" x="9" y="8" height="64" width="230" format="[general]" name=riporta visible="1" checkbox.text="" checkbox.on="S" checkbox.off="N" checkbox.scale=no checkbox.threed=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="Conto" border="0" color="33554432" x="248" y="8" height="60" width="330" name=conto_codice_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=2 alignment="0" tabsequence=0 border="0" color="33554432~tif(abs(saldo) < 0.5, rgb(150,150,150), if(abs(saldo) < 1, rgb(200,100,0), rgb(0,0,0)))" x="248" y="8" height="64" width="330" format="[general]" name=conto_codice visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="Cliente / Fornitore" border="0" color="33554432" x="587" y="8" height="60" width="1500" name=rag_soc_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=3 alignment="0" tabsequence=0 border="0" color="33554432~tif(abs(saldo) < 0.5, rgb(150,150,150), if(abs(saldo) < 1, rgb(200,100,0), rgb(0,0,0)))" x="587" y="8" height="64" width="1500" format="[general]" name=rag_soc visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="Metallo" border="0" color="33554432" x="2096" y="8" height="60" width="230" name=met_metallo_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=5 alignment="2" tabsequence=0 border="0" color="33554432~tif(abs(saldo) < 0.5, rgb(150,150,150), if(abs(saldo) < 1, rgb(200,100,0), rgb(0,0,0)))" x="2096" y="8" height="64" width="230" format="[general]" name=met_metallo visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="Partita" border="0" color="33554432" x="2335" y="8" height="60" width="220" name=tipo_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=6 alignment="2" tabsequence=0 border="0" color="33554432~tif(abs(saldo) < 0.5, rgb(150,150,150), if(abs(saldo) < 1, rgb(200,100,0), rgb(0,0,0)))" x="2335" y="8" height="64" width="220" format="[general]" name=tipo visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="Saldo fino + calo" border="0" color="33554432" x="2564" y="8" height="60" width="500" name=saldo_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=7 alignment="1" tabsequence=0 border="0" color="33554432~tif(abs(saldo) < 0.5, rgb(150,150,150), if(abs(saldo) < 1, rgb(200,100,0), rgb(0,0,0)))" x="2564" y="8" height="64" width="500" format="#,##0.00" name=saldo visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="Movimenti" border="0" color="33554432" x="3073" y="8" height="60" width="300" name=n_righe_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=8 alignment="1" tabsequence=0 border="0" color="33554432~tif(abs(saldo) < 0.5, rgb(150,150,150), if(abs(saldo) < 1, rgb(200,100,0), rgb(0,0,0)))" x="3073" y="8" height="64" width="300" format="#,##0" name=n_righe visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+htmltable(border="1" )

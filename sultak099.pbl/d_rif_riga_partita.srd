@@ -5,7 +5,7 @@ summary(height=0 color="536870912" transparency="0" gradient.color="8421504" gra
 footer(height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
 detail(height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" height.autosize=yes )
 table(column=(type=char(32766) updatewhereclause=no name=compute_0001 dbname="compute_0001" )
- retrieve="   SELECT   'Rif. vs. Doc. n. '+doc.doc_numero+' del '+string(doc.doc_data)       +' g. '+string(partita_scarico.scarico)
+ retrieve="   SELECT   'Rif. vs. Doc. n. '+doc.doc_numero+' del '+string(isnull(doc.data_doc_originale, doc.doc_data))       +' g. '+string(partita_scarico.scarico)
 
     FROM ~"doc~",   
          ~"partita_scarico~",   

@@ -134,6 +134,8 @@ boolean ib_nochangerow, ib_applica_filtro
 boolean ib_no_ricalcolo
 string is_scorporo_iva, is_ultimo_campo
 long il_riga_corrente
+//20270101 documento per cui e' gia' stato dato l'avviso di wf_avviso_riporto
+long il_doc_avvisato = 0
 
 end variables
 
@@ -174,6 +176,7 @@ public subroutine wf_riscarica_riga (long al_row)
 public subroutine wf_riscarica_tutte ()
 public function integer wf_prossimo_numero (long al_guida_id, ref long al_reg_id, ref long al_num_prog, ref string as_numero)
 public function long wf_duplica_documento ()
+public subroutine wf_avviso_riporto ()
 public function long wf_articolo_storno_anticipo ()
 public subroutine wf_storna_anticipi ()
 end prototypes
@@ -880,7 +883,7 @@ if ls_test='S' then
 	into :ls_saldi
 	from dba.val_base;
 	if ls_saldi='S' then
-		ldt_inizio= f_data_inizio_saldi()
+		ldt_inizio= f_trova_data_inizio_saldi(ldt_data_doc) //20270101 data giusta per l'anno del documento
 		if isnull(ldt_inizio) then
 			ldt_inizio= f_trova_inizio_esercizio(ldt_data_doc)
 		end if
@@ -1332,6 +1335,8 @@ if ls_test='S' then
 		and tit_id=:lstr_partita.l_tit
 		;
 		//passo la data di inizio saldi
+		//20270101 la data dipende dal documento: dopo un riporto i documenti vecchi usano la loro
+		ldt_da_data=f_trova_data_inizio_saldi(lstr_partita.data_fine)
 		lstr_partita.data_inizio_saldi=ldt_da_data
 	 	//recupero il peso che c'era prima dell'itemchanged 20220728
 		if ls_ges_partite = "A" then
@@ -1642,7 +1647,8 @@ setnull(ll_num_prog)
 select max(doc_num_prog)
 into :ll_num_prog
 from dba.doc
-where reg_id = :al_reg_id;
+where reg_id = :al_reg_id
+and doc_num_prog > 0; //20270101 le aperture del riporto saldi hanno numero negativo
 if isnull(ll_num_prog) then ll_num_prog = 0
 
 if right(ls_tipo, 1) <> "A" then
@@ -1668,6 +1674,24 @@ al_num_prog = ll_num_prog + 1
 if isnull(al_reg_id) then return 0
 return 1
 end function
+
+public subroutine wf_avviso_riporto ();//20270101 (richiesta utente) modificato un documento con data precedente a un riporto saldi gia' fatto:
+//i saldi di apertura non tornano piu'. Avviso una volta sola per documento, chiamato con post.
+date ldt_riporto, ldt_doc
+long ll_id_doc
+
+if tab_1.tabpage_1.dw_1.rowcount() < 1 then return
+ll_id_doc = tab_1.tabpage_1.dw_1.getitemnumber(1, "doc_id")
+if isnull(ll_id_doc) then ll_id_doc = 0
+if ll_id_doc > 0 and ll_id_doc = il_doc_avvisato then return
+ldt_doc = tab_1.tabpage_1.dw_1.getitemdate(1, "doc_data")
+ldt_riporto = f_dopo_riporto_saldi(ldt_doc)
+if isnull(ldt_riporto) then return
+il_doc_avvisato = ll_id_doc
+messagebox("Attenzione!", "Il documento e' del " + string(ldt_doc, "dd/mm/yyyy") + ", ma i saldi sono gia' stati riportati al " + &
+	string(ldt_riporto, "dd/mm/yyyy") + ".~r~n~r~nSe cambiano pesi, causali o intestatario i saldi di apertura non tornano piu':~r~n" + &
+	"annullare e rifare il riporto (Utility, Riporto Saldi).", Exclamation!)
+end subroutine
 
 public function long wf_duplica_documento ();//20261204 Duplica il documento a video: testata, righe, spese e DDT collegati, in UNA
 //transazione (o tutto o niente). Il documento nuovo ha la data di oggi e il numero
@@ -4290,7 +4314,8 @@ CHOOSE CASE string(dwo.name)
 end choose
 end event
 
-event updatestart;call super::updatestart;//20240815 spostato sull'inseremento/modifica peso della riga.... 
+event updatestart;call super::updatestart;if modifiedcount() + deletedcount() > 0 then post wf_avviso_riporto() //20270101
+//20240815 spostato sull'inseremento/modifica peso della riga.... 
 
 //long ll_find, ll_end, I
 //string ll_list

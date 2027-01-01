@@ -13,7 +13,7 @@ table(column=(type=char(16) updatewhereclause=no name=doc_numero dbname="doc.doc
  column=(type=decimal(11) updatewhereclause=no name=f_c_da_peso dbname="f_c_da_peso" )
  column=(type=char(1) update=yes updatewhereclause=yes name=rdoc_partita_oro dbname="rdoc.partita_oro" )
  retrieve="  SELECT ~"doc~".~"doc_numero~",   
-         ~"doc~".~"doc_data~",   
+         isnull(~"doc~".~"data_doc_originale~", ~"doc~".~"doc_data~") as doc_data,   
          ~"doc~".~"doc_conto_id~",   
          ~"rdoc~".~"finoecalo~",   
          ~"titolo~".~"tit_titolo~",   

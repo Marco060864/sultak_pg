@@ -1,0 +1,78 @@
+﻿global type f_crea_esercizio_nuovo from function_object
+end type
+
+forward prototypes
+global function integer f_crea_esercizio_nuovo (date adt_oggi)
+end prototypes
+
+global function integer f_crea_esercizio_nuovo (date adt_oggi);//20270101 (richiesta utente) da novembre crea da solo l'esercizio dell'anno dopo con i suoi registri, senza messaggi.
+//Se a novembre e dicembre nessuno ha aperto il programma lo crea a gennaio. Chiamata da w_mdi con la data di oggi.
+//Registri copiati dall'esercizio prima, progressivo a zero. Un esercizio che ha gia' registri non si tocca.
+//ritorna 1 = creato qualcosa, 0 = niente da fare, -1 = errore (database com'era, riprova al prossimo avvio)
+integer li_giro, li_anno, li_ret
+long ll_ese_prima, ll_ese, ll_val, ll_n
+string ls_anno, ls_prima
+date ldt_inizio, ldt_fine, ldt_fine_prima
+
+li_ret = 0
+if isnull(adt_oggi) then return 0
+if f_sola_consultazione(false) then return 0
+
+for li_giro = 0 to 1
+	//0 = anno in corso, 1 = anno dopo (solo da novembre)
+	if li_giro = 1 and month(adt_oggi) < 11 then continue
+	li_anno = year(adt_oggi) + li_giro
+	ls_anno = string(li_anno)
+	ls_prima = string(li_anno - 1)
+	ldt_inizio = date(li_anno, 1, 1)
+	ldt_fine = date(li_anno, 12, 31)
+	ldt_fine_prima = date(li_anno - 1, 12, 31)
+
+	//ci deve essere l'esercizio prima, finito il 31/12: negli archivi fermi da anni non si crea niente
+	setnull(ll_ese_prima)
+	select max(ese_id) into :ll_ese_prima from dba.esercizio where ese_data_fine = :ldt_fine_prima;
+	if sqlca.sqlcode <> 0 or isnull(ll_ese_prima) then continue
+	setnull(ll_val)
+	select ese_val_id into :ll_val from dba.esercizio where ese_id = :ll_ese_prima;
+
+	setnull(ll_ese)
+	select max(ese_id) into :ll_ese from dba.esercizio where ese_data_inizio <= :ldt_fine and ese_data_fine >= :ldt_inizio;
+	if sqlca.sqlcode <> 0 then continue
+	if isnull(ll_ese) then
+		insert into dba.esercizio (ese_data_inizio, ese_data_fine, ese_codice, ese_val_id)
+		values (:ldt_inizio, :ldt_fine, :ls_anno, :ll_val);
+		if sqlca.sqlcode <> 0 then goto errore
+		select max(ese_id) into :ll_ese from dba.esercizio where ese_codice = :ls_anno;
+		if sqlca.sqlcode <> 0 or isnull(ll_ese) then goto errore
+		li_ret = 1
+	end if
+
+	ll_n = 0
+	select count(*) into :ll_n from dba.registro where reg_ese_id = :ll_ese;
+	if sqlca.sqlcode <> 0 then goto errore
+	if ll_n = 0 then
+		//se nel nome del registro c'e' l'anno passa a quello nuovo
+		insert into dba.registro (reg_registro, reg_tipo, reg_numero, reg_ult_progressivo, reg_ese_id)
+		select replace(reg_registro, :ls_prima, :ls_anno), reg_tipo, reg_numero, 0, :ll_ese
+		from dba.registro where reg_ese_id = :ll_ese_prima;
+		if sqlca.sqlcode < 0 then goto errore
+		if sqlca.sqlnrows > 0 then li_ret = 1
+	end if
+
+	//registro delle guide del riporto saldi (script 27_01), se le guide ci sono
+	insert into dba.registro (reg_registro, reg_tipo, reg_numero, reg_ult_progressivo, reg_ese_id)
+	select distinct 'RIPORTO SALDI', 'GA', 9, 0, :ll_ese from dba.guida
+	where upper(trim(guida_codice)) in ('RIPCL', 'RIPFO') and trim(guida_reg_id) = 'GA9'
+	and not exists (select 1 from dba.registro r where r.reg_ese_id = :ll_ese and r.reg_tipo = 'GA' and r.reg_numero = 9);
+	if sqlca.sqlcode < 0 then goto errore
+	if sqlca.sqlnrows > 0 then li_ret = 1
+
+	commit;
+	if sqlca.sqlcode <> 0 then goto errore
+next
+return li_ret
+
+errore:
+rollback;
+return -1
+end function

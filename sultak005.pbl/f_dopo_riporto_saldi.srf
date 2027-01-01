@@ -1,0 +1,23 @@
+﻿global type f_dopo_riporto_saldi from function_object
+end type
+
+forward prototypes
+global function date f_dopo_riporto_saldi (date adt_data_doc)
+end prototypes
+
+global function date f_dopo_riporto_saldi (date adt_data_doc);//20270101 se dopo la data del documento e' gia' stato fatto un riporto dei saldi ne ritorna la data,
+//altrimenti null (anche se manca lo script 27_01).
+date ldt_riporto
+
+setnull(ldt_riporto)
+if isnull(adt_data_doc) then return ldt_riporto
+select min(data_inizio)
+into :ldt_riporto
+from dba.inizio_saldi
+where data_inizio > :adt_data_doc
+and riporto = 'S'
+;
+if sqlca.sqlcode <> 0 then setnull(ldt_riporto)
+return ldt_riporto
+end function
+

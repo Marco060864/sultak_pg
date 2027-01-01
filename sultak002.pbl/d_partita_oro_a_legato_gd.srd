@@ -15,7 +15,7 @@ table(column=(type=char(16) updatewhereclause=yes name=doc_numero dbname="doc.do
  column=(type=long updatewhereclause=yes identity=yes name=rdoc_id dbname="rdoc.rdoc_id" dbalias=".rdoc_id" )
  column=(type=decimal(2) updatewhereclause=yes name=c_coef_calo dbname="c_coef_calo" )
  retrieve="  SELECT ~"doc~".~"doc_numero~",   
-         ~"doc~".~"doc_data~",   
+         isnull(~"doc~".~"data_doc_originale~", ~"doc~".~"doc_data~") as doc_data,   
          ~"doc~".~"doc_conto_id~",   
          ~"rdoc~".~"finoecalo~",    (~"rdoc~".~"rdoc_peso~") as finocalo_calcolato,
          ~"titolo~".~"tit_titolo~",   

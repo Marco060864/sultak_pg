@@ -5,14 +5,42 @@ forward prototypes
 global function date f_trova_data_inizio_saldi (date adt_data_doc)
 end prototypes
 
-global function date f_trova_data_inizio_saldi (date adt_data_doc);
-date ldt_data_inizio
+global function date f_trova_data_inizio_saldi (date adt_data_doc);//20270101 (richiesta utente) data da cui partono i saldi per un documento con questa data.
+//1) la data di inizio saldi piu' alta che non supera quella del documento: tabella inizio_saldi
+//   (una riga per ogni riporto, script 27_01) e val_base.data_inizio_saldi;
+//2) documento piu' vecchio di tutte: 1 gennaio dell'anno del documento;
+//3) nessuna data impostata: inizio dell'esercizio, come prima.
+//Se lo script 27_01 non c'e' ancora la prima select da' errore e vale solo val_base.
+//Usata anche dalle stampe di sultak100 (nest_arguments).
+date ldt_data_inizio, ldt_val_base
+
+setnull(ldt_data_inizio)
+setnull(ldt_val_base)
 
 select data_inizio_saldi
-into :ldt_data_inizio
+into :ldt_val_base
 from dba.val_base
 ;
-if isnull(ldt_data_inizio) then
+if isnull(adt_data_doc) then return ldt_val_base
+
+select max(data_inizio)
+into :ldt_data_inizio
+from dba.inizio_saldi
+where data_inizio <= :adt_data_doc
+;
+if sqlca.sqlcode <> 0 then setnull(ldt_data_inizio)
+
+if not isnull(ldt_val_base) then
+	if ldt_val_base <= adt_data_doc then
+		if isnull(ldt_data_inizio) then
+			ldt_data_inizio = ldt_val_base
+		elseif ldt_val_base > ldt_data_inizio then
+			ldt_data_inizio = ldt_val_base
+		end if
+	end if
+end if
+
+if isnull(ldt_data_inizio) and isnull(ldt_val_base) then
 	select ese_data_inizio
 	into :ldt_data_inizio
 	from dba.esercizio
@@ -20,6 +48,7 @@ if isnull(ldt_data_inizio) then
 	and ese_data_fine>=:adt_data_doc
 	;
 end if
+if isnull(ldt_data_inizio) then ldt_data_inizio = date(year(adt_data_doc), 1, 1)
 return ldt_data_inizio
 end function
 

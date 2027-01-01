@@ -1,0 +1,49 @@
+﻿release 12.5;
+datawindow(units=0 timer_interval=0 color=16777215 processing=1 HTMLDW=no print.documentname="Riporto saldi" print.orientation = 0 print.margin.left = 110 print.margin.right = 110 print.margin.top = 96 print.margin.bottom = 96 print.paper.source = 0 print.paper.size = 0 print.prompt=no print.buttons=no print.preview.buttons=no grid.lines=0 )
+header(height=76 color="536870912" )
+summary(height=0 color="536870912" )
+footer(height=0 color="536870912" )
+detail(height=80 color="536870912" )
+table(column=(type=long updatewhereclause=no name=rdoc_id dbname="rdoc_id" )
+ column=(type=char(16) updatewhereclause=no name=doc_numero dbname="doc_numero" )
+ column=(type=date updatewhereclause=no name=data_orig dbname="data_orig" )
+ column=(type=long updatewhereclause=no name=rdoc_art_id dbname="rdoc_art_id" )
+ column=(type=long updatewhereclause=no name=tit_id dbname="tit_id" )
+ column=(type=long updatewhereclause=no name=um_id dbname="um_id" )
+ column=(type=decimal(2) updatewhereclause=no name=rdoc_calo dbname="rdoc_calo" )
+ column=(type=char(255) updatewhereclause=no name=descrizione dbname="descrizione" )
+ column=(type=decimal(2) updatewhereclause=no name=residuo dbname="residuo" )
+ column=(type=decimal(2) updatewhereclause=no name=dopo dbname="dopo" )
+ retrieve="SELECT r.rdoc_id as rdoc_id, d.doc_numero as doc_numero, isnull(d.data_doc_originale, d.doc_data) as data_orig, r.rdoc_art_id as rdoc_art_id, r.tit_id as tit_id, r.um_id as um_id, r.rdoc_calo as rdoc_calo,
+ cast(left(r.rdoc_descrizione, 255) as varchar(255)) as descrizione,
+ cast(r.rdoc_peso * r.rdoc_calo / 1000 - isnull((select sum(s.scarico) from dba.partita_scarico s, dba.rdoc r2, dba.doc d2
+  where s.id_apertura = r.rdoc_id and r2.rdoc_id = s.id_scarico and d2.doc_id = r2.rdoc_doc_id and d2.doc_data <= :a_data), 0) as decimal(18,2)) as residuo,
+ cast(isnull((select sum(s3.scarico) from dba.partita_scarico s3, dba.rdoc r3, dba.doc d3
+  where s3.id_apertura = r.rdoc_id and r3.rdoc_id = s3.id_scarico and d3.doc_id = r3.rdoc_doc_id and d3.doc_data > :a_data), 0) as decimal(18,2)) as dopo
+ FROM dba.rdoc r, dba.doc d, dba.causale c, dba.titolo t
+ WHERE d.doc_id = r.rdoc_doc_id and c.caus_id = r.causale_id and t.tit_id = r.tit_id
+ and d.doc_conto_id = :conto and t.tit_met_id = :metallo and isnull(c.caus_partita, '') = :tipo
+ and c.caus_c_s = 'C' and c.caus_clfo_fino = :segno and isnull(r.partita_oro, '') <> 'C'
+ and d.doc_data >= :da_data and d.doc_data <= :a_data
+ ORDER BY data_orig DESC, rdoc_id DESC" arguments=(("conto", number),("metallo", number),("tipo", string),("segno", string),("da_data", date),("a_data", date)) )
+text(band=header alignment="2" text="rdoc_id" border="0" color="33554432" x="9" y="8" height="60" width="300" name=rdoc_id_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=1 alignment="0" tabsequence=0 border="0" color="33554432" x="9" y="8" height="64" width="300" format="[general]" name=rdoc_id visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="doc_numero" border="0" color="33554432" x="318" y="8" height="60" width="300" name=doc_numero_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=2 alignment="0" tabsequence=0 border="0" color="33554432" x="318" y="8" height="64" width="300" format="[general]" name=doc_numero visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="data_orig" border="0" color="33554432" x="627" y="8" height="60" width="300" name=data_orig_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=3 alignment="0" tabsequence=0 border="0" color="33554432" x="627" y="8" height="64" width="300" format="[general]" name=data_orig visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="rdoc_art_id" border="0" color="33554432" x="936" y="8" height="60" width="300" name=rdoc_art_id_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=4 alignment="0" tabsequence=0 border="0" color="33554432" x="936" y="8" height="64" width="300" format="[general]" name=rdoc_art_id visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="tit_id" border="0" color="33554432" x="1245" y="8" height="60" width="300" name=tit_id_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=5 alignment="0" tabsequence=0 border="0" color="33554432" x="1245" y="8" height="64" width="300" format="[general]" name=tit_id visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="um_id" border="0" color="33554432" x="1554" y="8" height="60" width="300" name=um_id_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=6 alignment="0" tabsequence=0 border="0" color="33554432" x="1554" y="8" height="64" width="300" format="[general]" name=um_id visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="rdoc_calo" border="0" color="33554432" x="1863" y="8" height="60" width="300" name=rdoc_calo_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=7 alignment="0" tabsequence=0 border="0" color="33554432" x="1863" y="8" height="64" width="300" format="[general]" name=rdoc_calo visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="descrizione" border="0" color="33554432" x="2172" y="8" height="60" width="300" name=descrizione_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=8 alignment="0" tabsequence=0 border="0" color="33554432" x="2172" y="8" height="64" width="300" format="[general]" name=descrizione visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="residuo" border="0" color="33554432" x="2481" y="8" height="60" width="300" name=residuo_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=9 alignment="0" tabsequence=0 border="0" color="33554432" x="2481" y="8" height="64" width="300" format="[general]" name=residuo visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+text(band=header alignment="2" text="dopo" border="0" color="33554432" x="2790" y="8" height="60" width="300" name=dopo_t visible="1" font.face="Segoe UI" font.height="-9" font.weight="700" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+column(band=detail id=10 alignment="0" tabsequence=0 border="0" color="33554432" x="2790" y="8" height="64" width="300" format="[general]" name=dopo visible="1" edit.limit=0 edit.case=any edit.autoselect=yes edit.autohscroll=yes font.face="Segoe UI" font.height="-9" font.weight="400" font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" )
+htmltable(border="1" )

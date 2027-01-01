@@ -727,7 +727,7 @@ if ll_num_prog_esistente > 0 then
 end if
 
 ll_num_prog = 0
-select max(doc_num_prog) into :ll_num_prog from dba.doc where reg_id = :ll_id_reg;
+select max(doc_num_prog) into :ll_num_prog from dba.doc where reg_id = :ll_id_reg and doc_num_prog > 0;
 if isnull(ll_num_prog) then ll_num_prog = 0
 ll_num_prog++
 
